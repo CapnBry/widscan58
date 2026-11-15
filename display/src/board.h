@@ -11,6 +11,8 @@
  *   LCD_ROTATION                 (drivers that turn in software) 90 or 270
  *   LCD_PIN_*                    the driver's pins
  *   BL_GPIO, BL_PWM_HZ           backlight (LEDC PWM, high = on)
+ *   BUTTON_GPIO                  (optional) push button, low = pressed:
+ *                                toggles the backlight to 1 % (button.c)
  *   TOUCH_DRIVER_<name>          which touch_<name>.c reads the touch panel
  *   TOUCH_PIN_*                  its pins
  *   LV_BUF_ROWS, LV_BUF_ROWS_LOW LVGL draw buffer rows (two buffers, full

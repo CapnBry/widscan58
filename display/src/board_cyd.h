@@ -24,6 +24,9 @@
 #define BL_GPIO 21
 #define BL_PWM_HZ 5000
 
+/* BOOT, low = pressed (10k pull-up on the board): the backlight toggle. */
+#define BUTTON_GPIO 0
+
 #define TOUCH_DRIVER_XPT2046 1
 #define TOUCH_PIN_CLK 25
 #define TOUCH_PIN_MOSI 32

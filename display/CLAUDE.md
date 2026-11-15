@@ -9,7 +9,7 @@ protocol, web UI) is in [../CLAUDE.md](../CLAUDE.md).
 | Path | What |
 |---|---|
 | `src/` | The firmware: screens (`ui*.c`), host protocol (`host.c`, `link.c`), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), simulator (`sim.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). |
-| `test/` | Host tests (`pio test -e native`): RemoteID parsing, decoding, the aircraft list and the radio time slices. |
+| `test/` | Host tests (`pio test -e native`): RemoteID parsing, decoding, the aircraft list and the radio time slices; the button's debounce. |
 | `tools/cydshot.py` | Screenshots and injected touch over the CYD's USB port (see below). |
 | `tools/gen_voice.py` | Makes the lap callout clips with a TTS model on OpenRouter (`OPENROUTER_API_KEY`); see "Lap callouts". |
 | `../tools/displayflash.py` | Builds and flashes the C5 through the display's USB port (`src/passthru.c`); see "Flashing the C5 through the display". |
@@ -32,7 +32,7 @@ pio run -e cyd-lcdtest -t upload    # panel bring-up: write speed and readback p
 pio run -e cyds3-sim -t upload      # ES3C35P with the simulator (cyds3: the UART, untested)
 tools/cydshot.py shot out.png       # screenshot over USB; also swipe l|r|u|d, tap X Y, drag X0 Y0 X1 Y1, bench, peek X Y, reopen, log [s], fakelaps, fakerid N
 tools/cydshot.py --port /dev/ttyACM0 shot out.png   # the same on the ES3C35P (its USB Serial/JTAG)
-pio test -e native                  # host tests (test/test_rid)
+pio test -e native                  # host tests (test/test_rid, test/test_button)
 ```
 
 - **Boards** (`src/board.h`): each board is a header, `board_<name>.h`,
@@ -151,7 +151,11 @@ pio test -e native                  # host tests (test/test_rid)
   lap timer mode idles only if it was set up for there (checked once with
   a build booting so, 2026-11-14). The simulator stops too and sends
   telemetry only. Backlight 5-100 %
-  (LEDC PWM on GPIO21, `lcd_brightness`; `g_set.backlight`) and GPIO config: the web UI's GPIO dialog, 5 pins a page, on a
+  (LEDC PWM on GPIO21, `lcd_brightness`; `g_set.backlight`; the BOOT
+  button, GPIO0 (`BUTTON_GPIO`, `src/button.c`), toggles it to 1 % and back,
+  not saved: `lcd_dim`, cleared by a restart or a new level; debounced in
+  the UI loop, a level counts after 30 ms unchanged, `src/debounce.c`,
+  host-tested) and GPIO config: the web UI's GPIO dialog, 5 pins a page, on a
   copy of `GPIO?` (`M.gpio`). OK sends `GPIO <n> …` for each changed pin, then
   `GPIO SAVE` and `GPIO?` (`host_request_gpio`); Cancel and Back drop the
   copy; Revert and Defaults only change the copy (Defaults: no outputs, no

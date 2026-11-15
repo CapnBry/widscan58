@@ -5,6 +5,7 @@
  * GPL-3.0-or-later. */
 #include "audio.h"
 #include "board.h"
+#include "button.h"
 #include "debug.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -38,6 +39,7 @@ static void ui_task(void *arg) {
     bool lit = false;
     for (;;) {
         debug_poll();
+        button_poll();
         int64_t t0 = esp_timer_get_time();
         ui_update();
         int64_t t1 = esp_timer_get_time();
@@ -109,6 +111,7 @@ void app_main(void) {
     audio_init();
     lcd_brightness(g_set.backlight); /* applied once lcd_init (lvport) lights it */
     lvport_init();
+    button_init();
     ui_init();
     link_init(); /* before the host task sends anything */
     host_init();

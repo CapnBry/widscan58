@@ -33,6 +33,10 @@ void lcd_selftest(void);
 void lcd_backlight(bool on);
 /* Backlight level while on, 1-100 %. */
 void lcd_brightness(int pct);
+/* Backlight at 1 % instead of the level (the button, button.c), until
+ * lcd_dim(false) or the next lcd_brightness. Not saved. */
+void lcd_dim(bool dim);
+bool lcd_dimmed(void);
 void backlight_init(void); /* off; from lcd_init */
 
 /* Bytes sent and draw calls since boot (for the frame rate log). */

@@ -48,7 +48,7 @@ const race24: SimProfile = {
   wifiKhz: [2412000, 2437000, 2462000],
 };
 
-// The real band (ESP32-C5). Spurs: the LO sweep in PLAN.md, "Board spurs on the C5".
+// The real band (ESP32-C5). Spurs: the LO sweep in docs/claude-log.md, "Board spurs on the C5".
 const c5race: SimProfile = {
   name: "c5-race",
   description: "Raceband R1-R8, ESP32-C5 [SIMULATED]",

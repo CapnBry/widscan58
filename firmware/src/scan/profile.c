@@ -9,7 +9,7 @@
  * place every A/B/E/F/R channel: E8 (5945 MHz) lands at 2486.2 MHz. Low band
  * (L, 5362-5621 MHz) would land at 2322-2395 MHz and is refused.
  *
- * c5-race: the real thing (PLAN.md section 2.1). The C5 tunes in whole MHz, so
+ * c5-race: the real thing (docs/claude-rf.md, "Band profiles"). The C5 tunes in whole MHz, so
  * pair LOs land half a MHz off the channel midpoint; offsets stay exact. It
  * tunes down to low band; band_lo/hi_khz stay the usual 5645-5945 MHz.
  * It also samples the real 2.4 GHz ISM band: two LOs 40 MHz apart, each

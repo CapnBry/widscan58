@@ -80,7 +80,7 @@ void c5_recalibrate(unsigned mhz) {
  * phy_set_rx_gain_cal_dc and read by phy_set_rx_gain_table, which channel
  * setup runs). A few other
  * bytes also change (+288, +714, +1024); restoring the three areas alone
- * matches a fresh calibration (PLAN.md, calibration on the C5). */
+ * matches a fresh calibration (docs/claude-log.md, calibration on the C5). */
 static const struct { uint16_t off, len; } cal_areas[] = {{222, 14}, {384, 272}, {912, 56}};
 #define CAL_BYTES (14 + 272 + 56)
 #define CAL_SLOTS 16

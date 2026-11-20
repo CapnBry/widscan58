@@ -6,7 +6,7 @@
 #include <string.h>
 
 /* web/src/model/power.ts CALIBRATION (2026-10-19, R1-R5 lowered 0.5 dB for
- * ADC rate 1; PLAN.md "Power calibration"). Keep the two in step. */
+ * ADC rate 1; docs/claude-log.md "Power calibration"). Keep the two in step. */
 static const struct {
     int mhz;
     float db;

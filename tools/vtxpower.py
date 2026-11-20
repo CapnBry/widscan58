@@ -70,7 +70,7 @@ port.
 Before the sweep, with the VTX off, the meter's floor is measured (~-24 dBm at
 5.8 GHz; ~-28 dBm on a widscan58) and subtracted linearly from the readings. Each channel goes from low
 to high power, on a fixed --step schedule; the VTX heats up during a sweep, and
-later channels read up to ~0.8 dB low (PLAN.md, "Power calibration, repeat").
+later channels read up to ~0.8 dB low (docs/claude-log.md, "Power calibration, repeat").
 """
 import argparse
 import csv

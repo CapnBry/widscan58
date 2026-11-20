@@ -102,4 +102,4 @@ GPL-3.0-or-later (see [LICENSE](LICENSE)), the same as esp-sdr. Files derived
 from esp-sdr say so in their headers.
 
 Developers: see [CLAUDE.md](CLAUDE.md) for building, flashing, the tools and the
-device protocol, and [PLAN.md](PLAN.md) for the design.
+device protocol, and [docs/claude-log.md](docs/claude-log.md) for the development log.

@@ -104,7 +104,7 @@ python3 tools/widscan58cli.py cmd "CHANNELS R1=5658 R2=5695" "STATUS?"
 Each line is sent in order, and the script prints everything the board says
 for about a second after each one. Quote each command so the shell keeps it
 together. The full list of commands is in the
-[Useful commands](../CLAUDE.md#useful-commands) table in CLAUDE.md.
+[device command reference](claude-cli.md).
 
 ### monitor
 

@@ -141,7 +141,7 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   Global and RemoteID (and the screens they open) it idles
   (`host_set_idle`, from `show` in `ui.c`; a mode's own screens, settings
   and channel editor included, keep it scanning): `SCAN STOP`, so the C5
-  powers its radio down (../CLAUDE.md, "Idle"). In monitor protocol its
+  powers its radio down (../docs/claude-firmware.md, "Idle"). In monitor protocol its
   telemetry (4/s) still shows the link is up; in lap timer mode the
   polls stop (they would restart the scan) and `INFO` every 1 s
   (`IDLE_PING_MS`) does that. Showing a mode runs its setup again, which
@@ -255,7 +255,7 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   restart (`READ_TIME_MILLIS` going back) sets the seats up again. The
   simulator answers RotorHazard too: a pilot on R4 every 12-15 s. Over the
   C5's UART a poll of 8 seats took 180 ms (~20 ms a request) until the
-  firmware's UART read returned at once (../CLAUDE.md, Host UART); the display's
+  firmware's UART read returned at once (../docs/claude-firmware.md, Host UART); the display's
   own UART task had the same fault. The host task takes UI requests as a
   mask and its own semaphore, not task notifications: the raw stream
   buffer blocks the same task on its notification, took a request's

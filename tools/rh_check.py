@@ -20,7 +20,7 @@ Opening the port as RotorHazard does resets the board into its saved
 defaults, so receiver settings for the test go in with --cmd, sent once
 discovery is done (before the seats are set up), e.g.
   --cmd "METRICS RSSI" --cmd "GAIN MANUAL 60"
-Only commands RotorHazard mode allows work (see CLAUDE.md); CONFIG SAVE and
+Only commands RotorHazard mode allows work (see docs/claude-cli.md); CONFIG SAVE and
 CONFIG RESET are refused here, so a test never changes the saved defaults.
 """
 import argparse

@@ -128,7 +128,7 @@ void scanner_defaults(const profile_t *p, scan_config_t *c) {
     /* Time constants, so the smoothing is the same at any FFT size or plan:
      * 100 ms takes an empty channel's 0.3-1.1 dB per-update scatter (FFT
      * 1024-64) to ~0.1 dB and still follows a pass; the clear floor is a
-     * slow baseline (PLAN.md, RSSI smoothing). */
+     * slow baseline (docs/claude-log.md, RSSI smoothing). */
     c->ema_ms = 100;
     c->clear_ms = 2000;
     c->signal_snr_db = 6.0f;
@@ -695,7 +695,7 @@ static void wake(void) {
 static void scanner_task(void *arg) {
     (void)arg;
     /* Until scanner_start. A notification, not vTaskSuspend: FreeRTOS is in
-     * IRAM, and suspend/resume would add ~550 B of it (CLAUDE.md, static RAM). */
+     * IRAM, and suspend/resume would add ~550 B of it (docs/claude-firmware.md, static RAM). */
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     apply_config();
     sp->window_start = esp_timer_get_time();

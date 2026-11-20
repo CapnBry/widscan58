@@ -233,7 +233,7 @@ export class PowerChannels implements View {
         return;
       }
       // Averaging leaves out clipped captures: a powered VTX's setup can clip
-      // single captures far above its level (PLAN.md, 2026-10-19). Off, the
+      // single captures far above its level (docs/claude-log.md, 2026-10-19). Off, the
       // latest capture shows as it is.
       const smoothS = this.app.settings.powerSmoothS;
       const clip = smoothS > 0 ? clippedIn(cs.clipped, nowS, smoothS) : null;

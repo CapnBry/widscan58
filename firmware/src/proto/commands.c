@@ -1,5 +1,5 @@
 /* Host protocols: our ASCII commands (monitor mode) and RotorHazard's node
- * protocol (rh.c). See PLAN.md section 4.9. GPL-3.0-or-later.
+ * protocol (rh.c). See docs/claude-cli.md. GPL-3.0-or-later.
  *
  * The device boots silent, in RotorHazard mode: it sends nothing until
  * asked, which is what a RotorHazard server expects of a node. Our hosts
@@ -101,7 +101,7 @@ static void set_fft(scan_config_t *c, unsigned nfft) {
 }
 
 /* RotorHazard mode defaults: per-channel levels only, small FFT, no spectrum,
- * manual gain 45 (set here so a monitor-mode gain never carries over; PLAN.md,
+ * manual gain 45 (set here so a monitor-mode gain never carries over; docs/claude-log.md,
  * gain sweep) and lap.c's 255 ms median filter. */
 static void rh_defaults(scan_config_t *c) {
     c->rh = true;

@@ -22,14 +22,14 @@ export const MONITOR_DEFAULTS: Record<string, { rssiHz: number; searchHz: number
 };
 
 /** dBm at the board's RF input minus dBFS at POWER_GAIN, by channel MHz.
- *  From 2026-10-19 (PLAN.md "Power calibration"): R1-R8 against an
+ *  From 2026-10-19 (docs/claude-log.md "Power calibration"): R1-R8 against an
  *  ImmersionRC RF Power Meter v2, the mean of 25/100/400 mW, about +/- 1 dB
  *  (the C5's steps between power levels read ~0.8 of the meter's). Outside
  *  the measured points the offset stays at the nearest one's value and,
  *  beyond 10 MHz, the reading counts as uncalibrated. R1-R5 are 0.5 dB
  *  lower than measured: the calibration was made at ADC rate 0, and the
  *  firmware now runs rate 1 at every LO, which reads ~0.3-1.2 dB higher there
- *  (PLAN.md, "The 5830/5831 MHz skirt"); R6-R8 already ran rate 1. An
+ *  (docs/claude-log.md, "The 5830/5831 MHz skirt"); R6-R8 already ran rate 1. An
  *  estimate until the calibration is redone. */
 export const CALIBRATION: Record<string, [number, number][]> = {
   "c5-race": [

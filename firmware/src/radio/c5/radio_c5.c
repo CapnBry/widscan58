@@ -76,7 +76,7 @@ extern void phy_i2c_writeReg(unsigned, unsigned, unsigned, unsigned);
  * 2026-11-07): 40 MHz multiples 2400/2440/2480 and 48 MHz crystal harmonics
  * 2448/2496 (2400 is both), ~7-22 dB over the floor in 19.5 kHz bins, from
  * >= 90 % of the covering LOs; 2360/2520 too, outside the band shown. A 5 GHz
- * LO never sees them, nor a 2.4 GHz one the 5 GHz ones (PLAN.md, Status). */
+ * LO never sees them, nor a 2.4 GHz one the 5 GHz ones (docs/claude-log.md, Status). */
 static const uint32_t c5_spurs_khz[] = {2400000, 2440000, 2448000, 2480000, 2496000,
                                         5600000, 5712000, 5760000, 5920000};
 
@@ -91,7 +91,7 @@ static radio_caps_t caps = {
     .nspurs = sizeof(c5_spurs_khz) / sizeof(c5_spurs_khz[0]),
     /* Calibrated once at 5787 MHz, the DC offset grows to ~70 counts at the
      * band edges and some LOs see bursts of raised floor; the cache costs
-     * ~0.2 ms/hop (PLAN.md, calibration on the C5). */
+     * ~0.2 ms/hop (docs/claude-log.md, calibration on the C5). */
     .recal_default = RADIO_RECAL_CACHE,
 };
 
@@ -101,7 +101,7 @@ static radio_caps_t caps = {
  * gain (+27 dB with TUNESKIP 7). A full tune runs only after a fresh
  * calibration (ours, or after PHY tracking's) and on the first tune: 10
  * minutes without one left every gain table bit for bit as a fresh build
- * and every channel within 0.12 dB (PLAN.md, periodic full tunes). */
+ * and every channel within 0.12 dB (docs/claude-log.md, periodic full tunes). */
 static unsigned tune_skip = 3;
 static bool tuned_once;
 static bool tuned_5g; /* the band of the last tune: a band change takes a full one */
@@ -167,7 +167,7 @@ void radio_force_recal(void) {
  *   stock sequence had 2 off-frequency captures, raised-floor bursts).
  * - phy_wifi_set_tx_gain_new (~85 us): the TX gain table.
  * Spectra (floor, lines, DC) match the full sequence at 5677-5899 MHz;
- * PLAN.md, tune time on the C5. */
+ * docs/claude-log.md, tune time on the C5. */
 static volatile bool rx_tuning;
 extern void __real_ets_delay_us(uint32_t us);
 IRAM_ATTR void __wrap_ets_delay_us(uint32_t us) {
@@ -288,7 +288,7 @@ static IRAM_ATTR void gain_table_load(unsigned mhz) {
  * - the pbus memory (channel caps, mixer gain) and the crystal duty;
  * - the RX gain table, replayed from gain_slots where possible.
  * With the gain re-apply, a hop's tune takes ~0.3 ms instead of ~0.5-0.6 ms
- * (PLAN.md, PLL-only retune on the C5). */
+ * (docs/claude-log.md, PLL-only retune on the C5). */
 static IRAM_ATTR void pll_retune(unsigned mhz, bool restored) {
     *(uint16_t *)(phy_param + 288) = (uint16_t)mhz;
     phy_rfpll_set_adc_rate();
@@ -313,7 +313,7 @@ static IRAM_ATTR void pll_retune(unsigned mhz, bool restored) {
  * 80 MHz board spurs (5680, 5840 MHz) go away, SNR is unchanged; the price is
  * the skirt R7/R8 always had (-3 dB at +-24 MHz, ~0.8 dB at a pair channel).
  * Set after every tune, before the settle and gain apply: switching the rate
- * only around a capture lost 5-8 dB (PLAN.md, the 5830/5831 MHz skirt). */
+ * only around a capture lost 5-8 dB (docs/claude-log.md, the 5830/5831 MHz skirt). */
 #define ADC_RATE1_ABOVE_MHZ 5830u
 static IRAM_ATTR void adc_path_set(unsigned mhz) {
     if (mhz < BAND_5G_MHZ || mhz > ADC_RATE1_ABOVE_MHZ) return; /* the PHY's own setting */
@@ -381,7 +381,7 @@ static IRAM_ATTR esp_err_t tune_locked(uint32_t lo_khz) {
 
 /* Under the PHY lock: PHY tracking (an esp_timer callback every second) takes
  * it, and its calibration interleaved with ours hung the scanner within
- * seconds (PLAN.md, PHY tracking on the C5). */
+ * seconds (docs/claude-log.md, PHY tracking on the C5). */
 IRAM_ATTR esp_err_t radio_tune(uint32_t lo_khz) {
     if (lo_khz % 1000u || lo_khz < 100000u || lo_khz > 6000000u) return ESP_ERR_INVALID_ARG;
     _lock_t lock = phy_get_lock();
@@ -403,7 +403,7 @@ static void rx_path_on(void) {
     tune_end_us = esp_timer_get_time();
 }
 
-/* Measured at 1 LO, FFT 64 (PLAN.md, radio power-down): depth 1 saves
+/* Measured at 1 LO, FFT 64 (docs/claude-log.md, radio power-down): depth 1 saves
  * nothing; RF off (phy_close_rf, as esp_phy_disable) saves ~60 mA while off.
  * Back up: phy_wakeup_init (~130 us), then depth 2/3 restore the LO's
  * calibration and run the full channel setup (~600 us in all), depth 4 the
@@ -441,7 +441,7 @@ void radio_idle_exit(unsigned depth) {
     _lock_release(&lock);
 }
 
-/* Idle (PLAN.md, idle power on the C5), at 5.23 V on USB: the radio on and
+/* Idle (docs/claude-log.md, idle power on the C5), at 5.23 V on USB: the radio on and
  * not scanning ~92 mA; RF off (phy_close_rf) 24.6; the Wi-Fi driver stopped
  * 23.0 (also its PHY tracking timer); with the CPU on the crystal 14.0
  * (from 240 MHz on the PLL; 40 MHz from the PLL is still 18.8: the PLL's
@@ -571,7 +571,7 @@ static IRAM_ATTR bool dump_capture(unsigned n, unsigned rate_code) {
  * lists what changed during it, "x" what changed since the same LO's
  * previous capture; bits that change in the first WATCH_LEARN_US are
  * masked. Off, it costs two branches per capture. Used to show that the level
- * jumps behind a powered VTX change no gain setting (PLAN.md, 2026-10-19). */
+ * jumps behind a powered VTX change no gain setting (docs/claude-log.md, 2026-10-19). */
 static const struct { uint32_t base, words; } watch_ranges[] = {
     {0x600a0000u, 64}, {0x600a0800u, 64}, {0x600a7000u, 256}};
 #define WATCH_WORDS 384u

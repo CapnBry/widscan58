@@ -51,7 +51,7 @@
 #define LEDS_KEY "leds"
 
 /* Outputs: bit n is GPIO n in use, and if so high. Masks, not per-pin bytes:
- * the C5's static RAM is nearly full (CLAUDE.md, scan loop in IRAM). */
+ * the C5's static RAM is nearly full (docs/claude-firmware.md, IRAM and static RAM). */
 typedef struct {
     uint64_t used, high;
     uint8_t tx, rx;   /* UART pins, PIN_NONE if unset */

@@ -51,7 +51,7 @@ const CHIPS: Record<string, Watchdogs> = {
     swdAutoFeed: 1 << 18,
   },
   // Not offered yet: flashing the S3 over USB still fails part-way at times
-  // (PLAN.md, "Open: flashing reliability"). Also enable esp32s3 in
+  // (docs/claude-log.md, "Open: flashing reliability"). Also enable esp32s3 in
   // .github/workflows/pages.yml and the flash dialog's text.
   // "ESP32-S3": {
   //   wdtConfig0: 0x60008098,

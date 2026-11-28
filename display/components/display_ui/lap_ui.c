@@ -1,5 +1,5 @@
 /* GPL-3.0-or-later. */
-#include "lap.h"
+#include "lap_ui.h"
 
 #include <string.h>
 
@@ -9,7 +9,7 @@
 
 lapstate_t L;
 
-void lap_init(void) {
+void lap_ui_init(void) {
     memset(&L, 0, sizeof(L));
     L.selected = -1;
     L.min_ms = g_set.lap_min_s * 1000u;

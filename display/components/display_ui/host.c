@@ -8,7 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "lap.h"
+#include "lap_ui.h"
 #include "link.h"
 #include "model.h"
 #include "power.h"

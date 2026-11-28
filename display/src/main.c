@@ -12,9 +12,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "host.h"
-#include "lap.h"
+#include "lap_ui.h"
 #include "lcd.h"
 #include "link.h"
+#include "local_host.h"
 #include "lvgl.h"
 #include "lvport.h"
 #include "model.h"
@@ -105,7 +106,7 @@ void app_main(void) {
                        * off until the UI starts them (rid_poll) */
     rid_radio_config(g_set.rid_ble_pct, g_set.rid_lock);
     model_init();
-    lap_init();
+    lap_ui_init();
     audio_init();
     lcd_brightness(g_set.backlight); /* applied once lcd_init (lvport) lights it */
     lvport_init();
@@ -114,5 +115,8 @@ void app_main(void) {
     host_init();
     ESP_LOGI(TAG, "up, heap %u (largest %u)", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-    xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, 4, NULL, 1);
+    /* Single-core C5: the last core (core 1 on the CYD). */
+    xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, 4, NULL, portNUM_PROCESSORS - 1);
+    /* Last: the scan task rarely yields (firmware/src/main.c). */
+    local_host_start_scan();
 }

@@ -29,7 +29,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_random.h"
-#include "lap.h"
+#include "lap_ui.h"
 #include "lcd.h"
 #include "model.h"
 #include "passthru.h"

@@ -30,8 +30,16 @@
 #include "board_cyd.h"
 #elif defined(BOARD_CYDS3)
 #include "board_cyds3.h"
+#elif defined(BOARD_NICEC5)
+#include "board_nicec5.h"
 #else
-#error "no board: build with -DBOARD_CYD or -DBOARD_CYDS3 (platformio.ini)"
+#error "no board: build with -DBOARD_CYD, -DBOARD_CYDS3 or -DBOARD_NICEC5 (platformio.ini)"
+#endif
+
+/* Big, rarely read state goes where the board can spare it (its
+ * board_<name>.h may define BIG_RAM, e.g. the C5's PSRAM). */
+#ifndef BIG_RAM
+#define BIG_RAM
 #endif
 
 #if (LCD_ALIGN & (LCD_ALIGN - 1)) || LCD_W % LCD_ALIGN || LCD_H % LCD_ALIGN

@@ -9,6 +9,7 @@
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 #include "host.h"
+#include "local_host.h"
 #include "model.h"
 #include "parser.h"
 
@@ -50,7 +51,7 @@ void link_rx(const uint8_t *p, size_t n) {
     else parser_feed(p, n);
 }
 
-#ifndef WS_SIM
+#if !defined(WS_SIM) && !WS_LOCAL_HOST
 static void rx_task(void *arg) {
     static uint8_t buf[512];
     for (;;) {
@@ -72,6 +73,8 @@ void link_init(void) {
     raw_buf = xStreamBufferCreate(2048, 1);
 #ifdef WS_SIM
     sim_start();
+#elif WS_LOCAL_HOST
+    local_host_init();
 #else
     uart_config_t cfg = {
         .baud_rate = LINK_BAUD,
@@ -94,6 +97,8 @@ void link_init(void) {
 void link_send_bytes(const uint8_t *p, size_t n) {
 #ifdef WS_SIM
     sim_bytes(p, n);
+#elif WS_LOCAL_HOST
+    local_host_send_bytes(p, n);
 #else
     uart_write_bytes(PORT, p, n);
 #endif
@@ -102,6 +107,8 @@ void link_send_bytes(const uint8_t *p, size_t n) {
 void link_send(const char *line) {
 #ifdef WS_SIM
     sim_command(line);
+#elif WS_LOCAL_HOST
+    local_host_send(line);
 #else
     uart_write_bytes(PORT, line, strlen(line));
     uart_write_bytes(PORT, "\n", 1);

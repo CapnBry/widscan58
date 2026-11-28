@@ -56,7 +56,7 @@ typedef struct {
 
 extern lapstate_t L;
 
-void lap_init(void);
+void lap_ui_init(void);
 /* Seats from the channel plan, in order (the rest off). */
 void lap_set_plan(const chname_t *names, int n);
 /* One poll's reply for a seat; t_ms is the read's time on our clock. */

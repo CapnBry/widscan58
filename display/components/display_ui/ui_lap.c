@@ -9,7 +9,7 @@
 #include "audio.h"
 #include "graph.h"
 #include "host.h"
-#include "lap.h"
+#include "lap_ui.h"
 #include "lvport.h"
 #include "model.h"
 #include "settings.h"

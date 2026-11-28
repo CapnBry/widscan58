@@ -1,16 +1,19 @@
 # Widscan58 display: developer notes
 
 Technical reference for `display/`: a stand-alone display for a widscan58 on
-an ESP32 "Cheap Yellow Display" (ESP32-2432S028R) or, in progress, an
-LCDwiki 3.5" ESP32-S3 display (ES3C35P). The user-facing
+an ESP32 "Cheap Yellow Display" (ESP32-2432S028R), an LCDwiki 3.5"
+ESP32-S3 display (ES3C35P), or a NiceMCU C5 2.8IPS (a complete
+widscan58: the scanner runs in the same image). The user-facing
 description is in [README.md](README.md); the widscan58 itself (firmware,
 protocol, web UI) is in [../CLAUDE.md](../CLAUDE.md).
 
 | Path | What |
 |---|---|
-| `src/` | The firmware: screens (`ui*.c`), host protocol (`host.c`, `link.c`), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), simulator (`sim.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). |
+| `src/main.c` | `app_main`: the display's boot order, then the scan task (on the NiceMCU). |
+| `components/display_ui/` | The display: screens (`ui*.c`), host protocol (`host.c`, `link.c`, `local_host.c`), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), simulator (`sim.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). Built as `libdisplay_ui.a` so its `.bss` can go to PSRAM as a whole on the C5 (`display_extram.lf`). |
+| `components/scanner/` | The NiceMCU C5's scanner: `../firmware/src` as a local component (`main.c` and `proto/link.c` excluded), with the C5 radio, DSP, commands and RotorHazard node, `sram_guard.ld` and the PHY wraps. |
 | `test/` | Host tests (`pio test -e native`): RemoteID parsing, decoding, the aircraft list and the radio time slices. |
-| `tools/cydshot.py` | Screenshots and injected touch over the CYD's USB port (see below). |
+| `tools/cydshot.py` | Screenshots and injected touch over the board's console (the CYD's CH340, or native USB on the S3/NiceMCU; see below). |
 | `tools/gen_voice.py` | Makes the lap callout clips with a TTS model on OpenRouter (`OPENROUTER_API_KEY`); see "Lap callouts". |
 | `../tools/displayflash.py` | Builds and flashes the C5 through the display's USB port (`src/passthru.c`); see "Flashing the C5 through the display". |
 | `voice/` | The callout clips (`voice.bin`, tracked) and the paid API's cached replies (`cache/`, not tracked). |
@@ -27,9 +30,11 @@ file is `../firmware/src/proto/frames.h`, on the include path, not copied;
 ```sh
 cd display
 pio run -e cyd -t upload            # the real thing (UART to a C5)
-pio run -e cyd-sim -t upload        # built-in simulated widscan58 (src/sim.c), no C5 needed
+pio run -e cyd-sim -t upload        # built-in simulated widscan58 (components/display_ui/sim.c), no C5 needed
 pio run -e cyd-lcdtest -t upload    # panel bring-up: write speed and readback per SPI clock
 pio run -e cyds3-sim -t upload      # ES3C35P with the simulator (cyds3: the UART, untested)
+pio run -e nicemcu -t upload        # NiceMCU C5 2.8IPS: scanner in the same image
+pio run -e nicemcu-sim -t upload    # ... with the built-in simulator
 tools/cydshot.py shot out.png       # screenshot over USB; also swipe l|r|u|d, tap X Y, drag X0 Y0 X1 Y1, bench, peek X Y, reopen, log [s], fakelaps, fakerid N
 tools/cydshot.py --port /dev/ttyACM0 shot out.png   # the same on the ES3C35P (its USB Serial/JTAG)
 pio test -e native                  # host tests (test/test_rid)
@@ -49,9 +54,10 @@ pio test -e native                  # host tests (test/test_rid)
   `rid_on` loads as 0). `board.h` lists every define. The interfaces are
   `lcd.h` (`lcd_init`, `lcd_draw`, `lcd_reopen`, `lcd_peek`; the backlight in
   `backlight.c`, LEDC on `BL_GPIO`) and `touch.h` (`touch_read` in screen
-  coordinates). Components: `src/CMakeLists.txt` adds each board's by
-  `IDF_TARGET` (requirements are resolved before Kconfig is read, so they
-  can't follow `CONFIG_` values); Kconfig in `sdkconfig.defaults` (every
+  coordinates). Components: the display is `components/display_ui` (its CMakeLists adds
+  each board's by `IDF_TARGET`; requirements are resolved before Kconfig is
+  read, so they can't follow `CONFIG_` values), the scanner is
+  `components/scanner`; Kconfig in `sdkconfig.defaults` (every
   board) and `sdkconfig.defaults.<target>` (ESP-IDF loads both; the CYD's
   generated sdkconfig came out identical after the split, 2026-11-14), the
   component lock per target (`dependencies.lock.<target>`). A new board:
@@ -60,6 +66,25 @@ pio test -e native                  # host tests (test/test_rid)
   and `LCD_H`: monitor mode (`pano.c`, `WF_H` a fraction of `LCD_H`, tag
   sizes and fonts by `LCD_H`) fills the screen; the other screens still have
   the CYD's 320x240 geometry and sit at the top left of a larger screen.
+- **NiceMCU C5 2.8IPS** (`nicemcu`, `board_nicec5.h`): ESP32-C5HR8, 8 MB
+  flash and 8 MB PSRAM, 2.8" 240x320 ST7789 on SPI (SCLK 6, MOSI 7, CS 5,
+  DC 4, backlight 25; landscape MADCTL `MY|MV`, inversion on), CST816D
+  capacitive touch on I2C (SDA 24, SCL 23, INT 1, address 0x15; no reset
+  line; `touch_cst816d.c`), native USB Serial/JTAG console. **It is a
+  complete widscan58:** the scanner (`components/scanner`, `../firmware/src`)
+  runs in the same image (`WS_LOCAL_HOST`), so there is no link UART and no
+  second C5. `local_host.c` implements the firmware's link API on the
+  display: command lines go to `commands.c` through a stream buffer,
+  RotorHazard bytes as they are, and the scanner's frames/telemetry come
+  back through a ring buffer into `link_rx()`/the parser. `BOARD_HAS_AUDIO`,
+  `_RID` and `_PASSTHRU` are 0 (the radio belongs to the scanner; the board
+  has a buzzer, not a DAC/amplifier). The display's `.bss` (66 KB) is
+  `libdisplay_ui.a`, mapped to PSRAM by `display_extram.lf`; the lap
+  screen's `.data` (5.6 KB) stays internal, where the Wi-Fi libraries' BSS
+  moving to PSRAM (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`) leaves
+  room. The scanner's internal DRAM ends at the fixed 128 KB RF capture
+  bank (`sram_guard.ld` fails the link if it grows into it). `nicemcu-sim`
+  is the same board with the simulator instead of the scanner.
 - **ES3C35P** (`cyds3`, `board_cyds3.h`;
   https://www.lcdwiki.com/3.5inch_ESP32-S3_Display): ESP32-S3 N16R8 (16 MB
   flash, 8 MB octal PSRAM, off for now), native USB Serial/JTAG (the console

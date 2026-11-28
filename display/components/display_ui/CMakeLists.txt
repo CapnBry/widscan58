@@ -27,9 +27,7 @@ elseif(IDF_TARGET STREQUAL "esp32c5")
     # sram_guard.ld that keeps its RF capture bank clear.
     list(APPEND REQS esp_driver_usb_serial_jtag vfs esp_driver_i2c
          scanner esp_wifi esp_phy esp_hw_support esp_rom esp_event)
-    if(NOT WS_NO_EXTRAM) # debug: keep the display's bss internal
-        set(LDFRAGMENTS "${CMAKE_CURRENT_LIST_DIR}/display_extram.lf")
-    endif()
+    set(LDFRAGMENTS "${CMAKE_CURRENT_LIST_DIR}/display_extram.lf")
 endif()
 idf_component_register(
     SRCS ${SRCS}

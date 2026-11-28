@@ -11,6 +11,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The stock RF test archive asks for this; firmware/src/main.c defines it in
+ * firmware/, where this file is not built. */
+int cmd_parse(char *cmd, char *name, int *argc, char **argv) {
+    (void)cmd;
+    (void)name;
+    (void)argc;
+    (void)argv;
+    return -1;
+}
+
 #if WS_LOCAL_HOST
 #include <stdarg.h>
 #include <stdio.h>
@@ -203,16 +213,6 @@ void local_host_start_scan(void) {
 }
 
 #else /* !WS_LOCAL_HOST */
-
-/* The stock RF test archive asks for this; the scanner's main.c defines it
- * in firmware/, where this file is not built. */
-int cmd_parse(char *cmd, char *name, int *argc, char **argv) {
-    (void)cmd;
-    (void)name;
-    (void)argc;
-    (void)argv;
-    return -1;
-}
 
 void local_host_init(void) {}
 void local_host_start_scan(void) {}

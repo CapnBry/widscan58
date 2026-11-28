@@ -18,7 +18,7 @@
 /* Setup and pixel clock. The ST7789's serial write cycle is specified to
  * 62.5 MHz; 40 MHz is the vendor demo's rate and leaves headroom. */
 #ifndef LCD_PCLK_HZ
-#define LCD_PCLK_HZ 80000000
+#define LCD_PCLK_HZ 40000000
 #endif
 #define LCD_PIN_SCLK 6
 #define LCD_PIN_MOSI 7

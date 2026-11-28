@@ -49,7 +49,7 @@
 
 /* The 4-pin serial socket's UART0 pins (the console is on USB). Silicon:
  * U0TXD 43, U0RXD 44 (the vendor's pin table has them swapped). */
-#define LINK_UART UART_NUM_1
+#define LINK_UART_PORT UART_NUM_1
 #ifndef LINK_TX_GPIO
 #define LINK_TX_GPIO 43
 #endif

@@ -13,7 +13,7 @@
 #include "model.h"
 #include "parser.h"
 
-#define PORT LINK_UART
+#define PORT LINK_UART_PORT
 
 static void on_line(const char *line) {
     model_line(line);

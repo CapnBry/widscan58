@@ -85,6 +85,18 @@ pio test -e native                  # host tests (test/test_rid)
   room. The scanner's internal DRAM ends at the fixed 128 KB RF capture
   bank (`sram_guard.ld` fails the link if it grows into it). `nicemcu-sim`
   is the same board with the simulator instead of the scanner.
+- **NM-CYD-C5** (`nmcyd`, `board_nmcydc5.h`; RockBase): the CYD shape with
+  an ESP32-C5HR8, 16 MB flash (the shared 8 MB layout is used), 8 MB PSRAM,
+  2.8" 240x320 ST7789 (SCLK 6, MOSI 7, MISO 2, CS 23, DC 24, backlight 25;
+  landscape MADCTL `MY|MV|BGR`, inversion off, the vendor's rotation 3).
+  XPT2046 resistive touch shares SPI2 (CS 1): `touch_xpt2046.c` with
+  `TOUCH_BUS_SHARED=1`, so the LCD driver owns the bus and the touch only
+  adds its device. The raw axes are inverted against the display; the
+  CYD's fixed ranges are a starting point, and the console's `touchcal`
+  (touch_cal.c) draws four crosshairs and stores the affine in NVS (the
+  `touch` namespace, `cal`); `touch_read` uses it when present. It is a
+  complete widscan58 like the NiceMCU (`WS_LOCAL_HOST`, `nmcyd-sim` for
+  the simulator), with `BOARD_HAS_AUDIO`/`_RID`/`_PASSTHRU` 0.
 - **ES3C35P** (`cyds3`, `board_cyds3.h`;
   https://www.lcdwiki.com/3.5inch_ESP32-S3_Display): ESP32-S3 N16R8 (16 MB
   flash, 8 MB octal PSRAM, off for now), native USB Serial/JTAG (the console

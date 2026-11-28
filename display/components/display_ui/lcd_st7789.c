@@ -1,12 +1,14 @@
 /* LCD_DRIVER_ST7789: the NiceMCU C5 2.8IPS panel (ST7789P3, 240x320 IPS)
  * on esp_lcd's SPI panel IO, set up as Adafruit_ST7789 does (the vendor
  * demo's library) and turned to landscape with MADCTL MY|MV (rotation 1:
- * the panel's short edge with the USB-C ports on the right). Inversion is
- * on: the vendor init sends INVON, and the colours are right with it.
+ * the panel's short edge with the USB-C ports on the right). Each board
+ * picks its inversion and colour order (LCD_PANEL_INVERT/BGR): the
+ * NiceMCU has INVON on and RGB, the NM-CYD-C5 inversion off and BGR.
  * GPL-3.0-or-later.
  *
- * No MISO and no reset line: the panel is write-only, its reset is the
- * chip's EN. Each lcd_draw is CASET + PASET (polled) then the pixels as
+ * MISO is the board's (the NM-CYD-C5 shares it with its XPT2046; the
+ * NiceMCU has none). No reset line: the panel's reset is the chip's EN.
+ * Each lcd_draw is CASET + PASET (polled) then the pixels as
  * queued DMA. esp_lcd waits for the queued pixels before the next command,
  * so a draw only blocks while the previous one is still on the wire. */
 #include "lcd.h"
@@ -26,6 +28,11 @@
 
 #define PIN_SCLK LCD_PIN_SCLK
 #define PIN_MOSI LCD_PIN_MOSI
+#ifdef LCD_PIN_MISO
+#define PIN_MISO LCD_PIN_MISO
+#else
+#define PIN_MISO -1
+#endif
 #define PIN_CS LCD_PIN_CS
 #define PIN_DC LCD_PIN_DC
 #define HOST SPI2_HOST
@@ -33,10 +40,16 @@
 /* Adafruit's generic ST7789 init then setRotation(1), for a 240x320
  * panel with no offsets. INVON is part of the vendor's init (Adafruit's
  * generic_st7789 table). */
+#ifndef LCD_PANEL_BGR
+#define LCD_PANEL_BGR 0
+#endif
+#ifndef LCD_PANEL_INVERT
+#define LCD_PANEL_INVERT 1
+#endif
 #if LCD_ROTATION == 90
-#define MADCTL_LANDSCAPE 0xA0 /* MY | MV */
+#define MADCTL_LANDSCAPE (0xA0 | (LCD_PANEL_BGR ? 0x08 : 0)) /* MY | MV */
 #elif LCD_ROTATION == 270
-#define MADCTL_LANDSCAPE 0x60 /* MX | MV */
+#define MADCTL_LANDSCAPE (0x60 | (LCD_PANEL_BGR ? 0x08 : 0)) /* MX | MV */
 #else
 #error "LCD_ROTATION must be 90 or 270 on this panel (hardware landscape)"
 #endif
@@ -86,8 +99,10 @@ static void panel_init(void) {
     CMD(0x36, MADCTL_LANDSCAPE);
     CMD(0x2A, 0x00, 0x00, 0x00, 0xEF); /* CASET 0..239 */
     CMD(0x2B, 0x00, 0x00, 0x01, 0x3F); /* RASET 0..319 */
-    CMD(0x21);                         /* INVON, as the vendor init */
-    vTaskDelay(pdMS_TO_TICKS(10));
+    if (LCD_PANEL_INVERT) {
+        CMD(0x21); /* INVON */
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
     cmd(0x13, NULL, 0); /* NORON */
     vTaskDelay(pdMS_TO_TICKS(10));
     cmd(0x29, NULL, 0); /* DISPON */
@@ -101,7 +116,7 @@ void lcd_init(uint32_t pclk_hz, size_t max_px, lcd_done_cb_t done, void *arg) {
     spi_bus_config_t bus = {
         .sclk_io_num = PIN_SCLK,
         .mosi_io_num = PIN_MOSI,
-        .miso_io_num = -1,
+        .miso_io_num = PIN_MISO,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
         .max_transfer_sz = (int)(max_px * 2),
@@ -109,8 +124,8 @@ void lcd_init(uint32_t pclk_hz, size_t max_px, lcd_done_cb_t done, void *arg) {
     ESP_ERROR_CHECK(spi_bus_initialize(HOST, &bus, SPI_DMA_CH_AUTO));
     io_open(pclk_hz);
     panel_init();
-    ESP_LOGI(TAG, "ST7789 at %u kHz, %dx%d landscape (MADCTL %02x)", (unsigned)(pclk_hz / 1000), LCD_W, LCD_H,
-             MADCTL_LANDSCAPE);
+    ESP_LOGI(TAG, "ST7789 at %u kHz, %dx%d landscape (MADCTL %02x, inversion %d)", (unsigned)(pclk_hz / 1000),
+             LCD_W, LCD_H, MADCTL_LANDSCAPE, LCD_PANEL_INVERT);
 }
 
 void lcd_draw(int x1, int y1, int x2, int y2, const void *px) {

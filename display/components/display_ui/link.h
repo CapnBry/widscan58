@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "board.h" /* LINK_UART, LINK_TX_GPIO, LINK_RX_GPIO */
+#include "board.h" /* LINK_UART_PORT, LINK_TX_GPIO, LINK_RX_GPIO */
 
 #define LINK_BAUD 921600
 

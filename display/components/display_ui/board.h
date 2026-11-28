@@ -15,7 +15,7 @@
  *   TOUCH_PIN_*                  its pins
  *   LV_BUF_ROWS, LV_BUF_ROWS_LOW LVGL draw buffer rows (two buffers, full
  *                                width); LOW while the RemoteID radios run
- *   LINK_UART, LINK_TX_GPIO, LINK_RX_GPIO  the UART to the widscan58
+ *   LINK_UART_PORT, LINK_TX_GPIO, LINK_RX_GPIO  the UART to the widscan58
  *   CONSOLE_USB_JTAG             1: the debug console (debug.c) is the
  *                                chip's USB Serial/JTAG, 0: UART0
  *   BOARD_HAS_AUDIO, BOARD_HAS_RID, BOARD_HAS_PASSTHRU, BOARD_HAS_LCD_TEST
@@ -32,8 +32,10 @@
 #include "board_cyds3.h"
 #elif defined(BOARD_NICEC5)
 #include "board_nicec5.h"
+#elif defined(BOARD_NMCYDC5)
+#include "board_nmcydc5.h"
 #else
-#error "no board: build with -DBOARD_CYD, -DBOARD_CYDS3 or -DBOARD_NICEC5 (platformio.ini)"
+#error "no board: build with -DBOARD_CYD, -DBOARD_CYDS3, -DBOARD_NICEC5 or -DBOARD_NMCYDC5 (platformio.ini)"
 #endif
 
 /* Big, rarely read state goes where the board can spare it (its

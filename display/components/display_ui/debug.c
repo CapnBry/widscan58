@@ -34,6 +34,7 @@
 #include "model.h"
 #include "passthru.h"
 #include "rid_radio.h"
+#include "touch_cal.h"
 
 #define PORT UART_NUM_0
 #define MAX_PTS 24
@@ -124,6 +125,7 @@ static void console_task(void *arg) {
         if (!c) c = strstr(line, "drag");
         if (!c) c = strstr(line, "fakelaps");
         if (!c) c = strstr(line, "passthru");
+        if (!c) c = strstr(line, "touchcal");
         if (!c) c = strstr(line, "fakerid");
         if (!c) continue;
         memmove(line, c, strlen(c) + 1);
@@ -132,7 +134,18 @@ static void console_task(void *arg) {
         if (!strcmp(line, "shot")) shot_req = true;
         else if (!strcmp(line, "bench")) bench_req = true;
         else if (!strcmp(line, "reopen")) reopen_req = true;
-        else if (!strcmp(line, "passthru")) {
+        else if (!strcmp(line, "touchcal")) {
+#if TOUCH_DRIVER_XPT2046 && !defined(WS_SIM)
+            extern volatile bool ui_paused;
+            ui_paused = true;
+            vTaskDelay(pdMS_TO_TICKS(100));
+            touch_cal_run();
+            ui_paused = false;
+            ESP_LOGI("debug", "touch calibration finished");
+#else
+            ESP_LOGI("debug", "touchcal: not in this build");
+#endif
+        } else if (!strcmp(line, "passthru")) {
 #if defined(WS_SIM) || !BOARD_HAS_PASSTHRU
             ESP_LOGW("passthru", "not in this build");
 #else

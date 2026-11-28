@@ -87,6 +87,39 @@ pio run -e nicemcu -t upload       # the NiceMCU C5 2.8IPS (scanner + screen)
 pio run -e nicemcu-sim -t upload   # with the built-in simulator, no radio
 ```
 
+### RockBase NM-CYD-C5: the CYD with an ESP32-C5
+
+The **NM-CYD-C5** is the standard CYD shape with an ESP32-C5HR8 (16 MB flash,
+8 MB PSRAM), a 2.8" 240x320 ST7789 panel (BGR, inversion off) and an XPT2046
+resistive touch sharing the panel's SPI bus (SCLK 6, MOSI 7, MISO 2; display
+CS 23, DC 24; touch CS 1; backlight 25). Like the NiceMCU it runs the scanner
+and the display in one image (`WS_LOCAL_HOST`), so the touchscreen is the
+scanner's main output. The product page calls the panel capacitive; the fitted
+panel on this board is the resistive XPT2046 in its pinout table.
+
+The panel is landscape with MADCTL `MY|MV|BGR` (the vendor's rotation 3), and
+the touch panel's raw axes are **inverted** against the display: the default
+CYD mapping is close but lands taps a button row off. Run the on-screen
+calibration once (four crosshairs 30 px inside the corners); it stores the
+affine in NVS under the `touch` namespace and the driver loads it at boot:
+
+```sh
+python tools/cydshot.py --port COM3 cmd touchcal
+```
+
+Tap each crosshair for about half a second. `touchcal` also works on the CYD
+if its fixed mapping ever needs replacing.
+
+```sh
+pio run -e nmcyd -t upload       # NM-CYD-C5 (scanner + screen)
+pio run -e nmcyd-sim -t upload   # with the built-in simulator, no radio
+```
+
+The shared C5 build uses an 8 MB flash layout (`partitions-8mb.csv`, 4 MB
+app); the NM-CYD-C5's remaining 8 MB is unused. Its native USB Serial/JTAG is
+the console (`COM3` here) and the upload port; `firmware.factory.bin` at
+address 0 is the WSL fallback, as on the NiceMCU.
+
 The board's native USB Serial/JTAG is the console and the upload port, so
 `tools/cydshot.py --port /dev/ttyACM0` (or `COM17` on Windows) works as
 on the ES3C35P. After flashing over other firmware, unplug it once: the

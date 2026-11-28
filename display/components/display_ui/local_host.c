@@ -62,7 +62,7 @@ static RingbufHandle_t out;      /* firmware output -> parser, in order */
 static StreamBufferHandle_t in;  /* display commands -> commands.c */
 static volatile uint32_t drops;
 static volatile bool streaming; /* frames allowed (link_set_streaming) */
-static volatile link_port_t port = LINK_UART;
+static volatile link_port_t port = LINK_USB;
 static bool booted, started;
 
 /* ---- the firmware's link API, on the display instead of a port ---- */

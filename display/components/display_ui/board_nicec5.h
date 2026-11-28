@@ -24,6 +24,8 @@
 #define LCD_PIN_MOSI 7
 #define LCD_PIN_CS 5
 #define LCD_PIN_DC 4
+#define LCD_PANEL_BGR 0
+#define LCD_PANEL_INVERT 1
 /* Tied to the chip's EN: no reset pin, and the panel only resets at
  * power-up. */
 
@@ -45,7 +47,7 @@
 
 /* No UART link: the scanner is in this image (WS_LOCAL_HOST). Kept for the
  * board interface. */
-#define LINK_UART UART_NUM_0
+#define LINK_UART_PORT UART_NUM_0
 #define LINK_TX_GPIO -1
 #define LINK_RX_GPIO -1
 

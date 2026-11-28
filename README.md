@@ -74,8 +74,9 @@ does lap timing with callouts, the monitor, power meter, and even a RemoteID rec
 ![display's monitor screen: Raceband panorama with two VTXs and a waterfall](images/display-monitor.png)
 ![display's lap timer: current lap, best three consecutive laps and the level graph](images/display-laptimer.png)
 
-A NiceMCU C5 2.8IPS is a complete widscan58 in one board: the scanner and the
-display run on its own ESP32-C5, with the touchscreen as the main output.
+A NiceMCU C5 2.8IPS or a RockBase NM-CYD-C5 is a complete widscan58 in one
+board: the scanner and the display run on its own ESP32-C5, with the
+touchscreen as the main output.
 
 **[See what it can do and how to build one →](display/)**
 

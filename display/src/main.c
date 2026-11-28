@@ -24,8 +24,14 @@
 #include "rid_radio.h"
 #include "settings.h"
 #include "ui.h"
+#if CONFIG_IDF_TARGET_ESP32C5
+#include "hal/uart_ll.h"
+#include "soc/pcr_reg.h"
+#endif
 
 static const char *TAG = "main";
+/* The touch calibration (the console's "touchcal") owns the panel. */
+volatile bool ui_paused;
 
 #define LOOP_MS 8
 #define STATS_MS 2000
@@ -38,6 +44,11 @@ static void ui_task(void *arg) {
     uint32_t refr_max = 0;
     bool lit = false;
     for (;;) {
+        if (ui_paused) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            wake = xTaskGetTickCount();
+            continue;
+        }
         debug_poll();
         int64_t t0 = esp_timer_get_time();
         ui_update();
@@ -86,10 +97,24 @@ static void ui_task(void *arg) {
 }
 
 void app_main(void) {
+#if CONFIG_IDF_TARGET_ESP32C5
+    /* C5 rev v1.0 gates UART0's clock at startup when it is not the
+     * console; with USB Serial/JTAG as the console IDF already skips
+     * that, but repeat it here (and undo the CPU waiti clock gate) so
+     * a reset over native USB cannot leave the USB/ROM dead. */
+    uart_ll_enable_bus_clock(UART_NUM_0, true);
+    uart_ll_sclk_enable(&UART0);
+    REG_CLR_BIT(PCR_CPU_WAITI_CONF_REG, PCR_CPU_WAIT_MODE_FORCE_ON);
+#endif
 #if defined(WS_LCD_TEST) && BOARD_HAS_LCD_TEST
     lcd_init(40000000, LCD_W * 8, NULL, NULL);
     lcd_backlight(true);
     for (;;) {
+        if (ui_paused) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            wake = xTaskGetTickCount();
+            continue;
+        }
         lcd_selftest();
         vTaskDelay(pdMS_TO_TICKS(3000));
     }

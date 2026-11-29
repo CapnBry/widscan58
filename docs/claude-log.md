@@ -942,3 +942,18 @@ dropped their oldest entry when full.
   way: all 15 matched within 1.0 ms (−1.0 to +0.5, median 0.5), with both
   RotorHazard 4.5.0's `marshal.js` and their main branch's. Peaks 121–141, so
   none at EnterAt. History 4.6 entries/s, times in order.
+- Race 3's differences sat on +0.5 (5), −0.5 (5) and −1.0 (3), with −0.1
+  and −0.4 once each: the sum of our pass time rounding down (0 or +0.5) and
+  the server timing a poll's pass stats and extremum by the second read while
+  the board measured each at its own request, in whole ms (0 or −1; the two
+  off values probably came a poll later than their pass, so with another
+  round-trip estimate; not recorded). `rh.c` now answers
+  `READ_LAP_EXTREMUMS` from the time of the `READ_LAP_PASS_STATS` just before
+  it (within 50 ms). Rounding the pass to the nearest ms instead would not
+  help: the exact middle is a whole or half ms, so any whole-ms pass is off
+  by 0 or 0.5 ms either way. Flashed (0634291-dirty): `marshal_collect`
+  through RotorHazard's interface code, 0 errors in 936 reads.
+- Race 4 with it (as race 3), 16 passes: 15 matched at +0.0 (6) or +0.5 (8)
+  ms and one at −0.1, with both versions of `marshal.js`. The 16th (lap 5,
+  peak 120 = EnterAt) had no marshal lap: RotorHazard's `>` in `marshal.js`
+  and `calibration.py`. History 4.8 entries/s, in order.

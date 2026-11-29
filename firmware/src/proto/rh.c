@@ -64,8 +64,19 @@ static struct {
     bool mapped;       /* and the profile can tune it */
     bool resync;       /* reset when the scanner applies the next plan */
     int64_t last_us;
+    /* The time of the last READ_LAP_PASS_STATS, for the READ_LAP_EXTREMUMS
+     * after it (stats_unread until then). */
+    uint32_t stats_ms;
+    bool stats_unread;
     lap_seat_t lap;
 } *seat;
+/* The server reads a seat's pass stats, then its extremum, and times both
+ * answers by the second read; answered from one board time, both are off
+ * by the same amount and the marshal page's passes (from the history) line
+ * up with the live ones instead of differing by the ms the board's clock
+ * may tick between the reads. Older than this, the extremum read is taken
+ * as a read of its own. */
+#define STATS_PAIR_MS 50
 static unsigned cur;
 /* Write in progress. */
 static uint8_t wcmd, wbuf[4], wneed, wgot;
@@ -182,7 +193,7 @@ static void extremums(lap_seat_t *l, uint32_t now) {
     put8(l->node_nadir);
     if (have) {
         put8(e.level);
-        put16((uint16_t)(now - e.first_ms));
+        put16((int32_t)(now - e.first_ms) > 0 ? (uint16_t)(now - e.first_ms) : 0);
         put16(e.duration_ms);
     } else {
         put8(0);
@@ -202,8 +213,17 @@ static void read_cmd(uint8_t cmd) {
     case READ_FREQUENCY: put16(seat[cur].freq_mhz); break;
     case TEST_RX_REGISTER: put8(seat[cur].mapped); break;
     case READ_LAP_STATS: pass_stats(l, now); extremums(l, now); break;
-    case READ_LAP_PASS_STATS: pass_stats(l, now); break;
-    case READ_LAP_EXTREMUMS: extremums(l, now); break;
+    case READ_LAP_PASS_STATS:
+        pass_stats(l, now);
+        seat[cur].stats_ms = now;
+        seat[cur].stats_unread = true;
+        break;
+    case READ_LAP_EXTREMUMS: {
+        bool pair = seat[cur].stats_unread && now - seat[cur].stats_ms < STATS_PAIR_MS;
+        seat[cur].stats_unread = false;
+        extremums(l, pair ? seat[cur].stats_ms : now);
+        break;
+    }
     case READ_RHFEAT_FLAGS: put16(0); break; /* no STM32 or in-app update: the server must not try to flash us */
     case RH_REVISION_CODE: put16((0x25 << 8) | API_LEVEL); break;
     case READ_NODE_RSSI_PEAK: put8(l->node_peak); break;

@@ -117,9 +117,16 @@ nadir. `lap.c` makes the history give our pass time:
 - What still differs: a pass whose peak equals EnterAt counts live (≥) but not
   on the marshal page (>), as with RotorHazard's nodes; two passes within one
   server poll are one live lap (the node protocol reports the last pass) but
-  two on the marshal page; and the server reads the pass and the extremum in
-  two requests but times both by the second, so they can differ by the time
-  between the requests (as with RotorHazard's nodes; race 2 below 1 ms).
+  two on the marshal page; and the pass time is whole ms (the first and last
+  update's middle rounded down), the marshal page's the exact middle, so they
+  differ by 0 or 0.5 ms.
+- The server reads a seat's pass stats (`READ_LAP_PASS_STATS`), then its
+  extremum (`READ_LAP_EXTREMUMS`), and times both answers by the second
+  read. `rh.c` answers the extremum read from the board time of the pass
+  stats read before it (`stats_ms`, if under 50 ms old), so both share one
+  time. Measured separately (as RotorHazard's nodes do), the ms the board's
+  clock can tick between the reads put the history 0 or 1 ms before the live
+  passes (race 3: −1.0 to +0.5 ms).
 - Measurements: [claude-log.md](claude-log.md), 2026-11-29.
 
 **Frequency changes:** a change keeps the lap count (the server counts passes

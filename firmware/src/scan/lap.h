@@ -23,50 +23,62 @@
  * codes; update times are kept for every LAP_TS_EVERY-th update and
  * interpolated in between.
  *
- * LAP_FILTER_EMA instead: a median of the last 3 updates (removes single
- * spikes), then an exponential average with a time constant of
- * LAP_EMA_TAU_US whatever the update rate: its weight comes from each
- * update's interval. That is FPVGateC5MK's filter (median of 3, then alpha
- * 0.3 at ~1030 updates/s), much lighter than the median window. Levels are
- * reported from the first update, with the time of the median's middle
- * update less the average's delay. */
+ * History: peaks and nadirs of the filtered level, each ended by a reversal
+ * of LAP_HYSTERESIS codes, alternating in one queue the server reads one at
+ * a time. RotorHazard's marshal page recomputes passes from it (a crossing
+ * from above EnterAt to below ExitAt, timed at the middle of its highest
+ * level's first to last point), so the history must carry each crossing as
+ * this pass rule saw it:
+ * - A peak starts with each crossing and ends with it, so every crossing has
+ *   its own peaks and the nadir after it is below exit_at, even when the
+ *   thresholds are closer than the hysteresis.
+ * - Peaks and nadirs of a crossing are held until it ends. Then its first
+ *   and last peaks within the plateau tolerance are set to the peak level,
+ *   the first starting at the plateau's first update and the last ending at
+ *   its last, so the marshal page's rule lands on the pass time. Peaks and
+ *   dips inside stay as measured.
+ * - A full queue merges away its shallowest wiggle (a peak or nadir with
+ *   its lesser neighbour) instead of dropping its oldest entry, so the
+ *   highest peaks and lowest nadirs stay; a crossing's top and the nadir
+ *   after it are never merged away. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
 
-#define LAP_HISTORY 8      /* queued peaks and nadirs each, oldest dropped when full */
+#define LAP_HISTORY 16     /* queued peaks and nadirs; merged when full */
 #define LAP_HYSTERESIS 4   /* level codes (1 dB) a reversal must exceed to end a peak or nadir */
 #define LAP_WINDOW_MS 255  /* median window */
 #define LAP_MAX_SAMPLES 255 /* window cap: one byte per histogram bin */
 #define LAP_TS_EVERY 8     /* updates per stored timestamp */
 #define LAP_PLATEAU_MAX 31  /* plateau tolerance limit, level codes (7.75 dB) */
 #define LAP_PLATEAU_DEFAULT 2 /* 0.5 dB */
-#define LAP_EMA_TAU_US 2750 /* LAP_FILTER_EMA time constant: alpha 0.3 at 1030 updates/s = 2750 */
 /* Enough timestamps for the oldest update's preceding one to survive. */
 #define LAP_TS_SLOTS ((LAP_MAX_SAMPLES + 1) / LAP_TS_EVERY + 2)
 
+/* lap_extremum_t flags */
+#define LAP_EXT_PEAK 1 /* a peak, else a nadir */
+#define LAP_EXT_KEY 2  /* a crossing's top or the nadir after it: never merged away */
+#define LAP_EXT_HELD 4 /* in the crossing in progress: not sent until it ends */
+
 typedef struct {
-    uint8_t level;
     uint32_t first_ms;     /* first update at this level */
     uint16_t duration_ms;  /* first to last update at this level */
+    uint8_t level;
+    uint8_t flags;         /* LAP_EXT_* */
 } lap_extremum_t;
 
-typedef enum { LAP_FILTER_MEDIAN, LAP_FILTER_EMA } lap_filter_t;
-
 typedef struct {
-    lap_extremum_t e[LAP_HISTORY];
-    uint8_t head, n;
+    lap_extremum_t e[LAP_HISTORY]; /* oldest first, peaks and nadirs alternating */
+    uint8_t n;
 } lap_queue_t;
 
 typedef struct {
     /* Settings */
     uint8_t enter_at, exit_at;
-    uint8_t filter;        /* lap_filter_t */
     uint8_t plateau;       /* pass plateau tolerance, level codes (0..LAP_PLATEAU_MAX) */
     /* Median window: updates first .. seq - 1 (update k is ring[k & 255]),
      * a histogram of their levels, and the median: the lower middle level,
-     * with `below` updates under it. LAP_FILTER_EMA uses only the ring and
-     * seq, last_ms and ema_q8. */
+     * with `below` updates under it. */
     uint8_t ring[256];
     uint8_t bins[256];
     uint32_t ts[LAP_TS_SLOTS]; /* time of update k, for k % LAP_TS_EVERY == 0 */
@@ -74,7 +86,6 @@ typedef struct {
     uint32_t last_ms;      /* time of update seq - 1 */
     uint8_t med, below;
     bool filled;           /* the window has spanned LAP_WINDOW_MS */
-    int32_t ema_q8;        /* LAP_FILTER_EMA: the average, level x 256 */
     /* State */
     bool valid;            /* at least one filtered level since the reset */
     uint8_t level;         /* latest filtered level */
@@ -94,26 +105,25 @@ typedef struct {
     uint32_t plat_first[LAP_PLATEAU_MAX + 1];
     uint32_t plat_last_ms;
     /* Peak/nadir history: dir is +1 while rising (ext is the highest so
-     * far), -1 while falling (ext is the lowest). */
+     * far), -1 while falling (ext is the lowest); ext.flags carries
+     * LAP_EXT_KEY for the nadir after a crossing. */
     int8_t dir;
     lap_extremum_t ext;
     uint32_t ext_last_ms;
-    lap_queue_t peaks, nadirs;
+    lap_queue_t hist;
     /* Update interval */
     uint32_t feed_ms;
     uint16_t loop_us;
 } lap_seat_t;
 
-/* Power-on state: thresholds as given, LAP_FILTER_MEDIAN, plateau
- * LAP_PLATEAU_DEFAULT, lap count 0. */
+/* Power-on state: thresholds as given, plateau LAP_PLATEAU_DEFAULT, lap
+ * count 0. */
 void lap_init(lap_seat_t *s, uint8_t enter_at, uint8_t exit_at);
 /* The pass plateau tolerance in level codes, at most LAP_PLATEAU_MAX; 0
  * times the pass at the peak level only (the plateau code does not run). A
  * crossing in progress restarts its plateau from its peak's first to last
  * update. */
 void lap_set_plateau(lap_seat_t *s, unsigned codes);
-/* Change the filter; on a change, as lap_reset. */
-void lap_set_filter(lap_seat_t *s, lap_filter_t f);
 /* After a frequency change: forget levels, peaks and any crossing; keep
  * the thresholds, the lap count and the last pass (the server tracks laps
  * by the count changing). */
@@ -126,7 +136,6 @@ void lap_end_crossing(lap_seat_t *s);
  * was; clears the latter. From another task than lap_feed's: a crossing that
  * starts during the call counts for this call or the next. */
 bool lap_take_crossing(lap_seat_t *s);
-/* The oldest queued peak or nadir; false if none. */
+/* The oldest peak or nadir ready to send (not held by a crossing in
+ * progress); false if none. */
 bool lap_pop_extremum(lap_seat_t *s, bool *is_peak, lap_extremum_t *out);
-/* Whether the oldest queued extremum is a peak (for the flags byte). */
-bool lap_next_is_peak(const lap_seat_t *s);

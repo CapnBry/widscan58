@@ -313,7 +313,7 @@ export class TimerModel {
     s.nodePeak = validLevel(ps.nodePeak) ? ps.nodePeak : null;
     s.nodeNadir = validLevel(ex.nodeNadir) ? ex.nodeNadir : null;
     s.loopUs = ps.loopUs;
-    // The device keeps its last 8 peaks and nadirs while nobody polls: the
+    // The device keeps up to 16 peaks and nadirs while nobody polls: the
     // first reads after a start drain those, from before the level history
     // (and an msAgo past 65.5 s wraps). Only the ones since the start count.
     const ext = ex.extremum;

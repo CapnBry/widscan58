@@ -109,9 +109,8 @@ Panorama, waterfall, channel zoom and RSSI history, and the channel plan.
   events with lap times.
 - **Receiver settings:** the page takes the metric and receiver settings from
   the device (`CONFIG?`) and never sets them on connect. Receiver (gain, LO
-  plan, FFT size, output value, output filter) → Save sends `CONFIG SAVE`,
-  Reset `CONFIG RESET`. The output filter shows Median for firmware without
-  `level_filter` in `CONFIG?`.
+  plan, FFT size, output value) → Save sends `CONFIG SAVE`, Reset
+  `CONFIG RESET`.
 - **Laps** (`web/src/model/laps.ts`): a pass under the minimum lap (5 s)
   after the last counted one is listed as ignored; each seat keeps its fastest
   3 consecutive laps (tile, and an event row for each new record). Clear, a

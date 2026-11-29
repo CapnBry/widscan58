@@ -9,8 +9,7 @@
  * streaming.
  *
  * RotorHazard's UI can't set our receiver settings, so CONFIG SAVE keeps
- * RotorHazard mode's gain, FFT size, level metric, LO plan and level filter
- * (LEVELFILTER) in NVS; every
+ * RotorHazard mode's gain, FFT size, level metric and LO plan in NVS; every
  * switch to RotorHazard mode (and boot) applies them. CONFIG RESET erases
  * them and applies the built-in defaults.
  * A switch to monitor mode applies METRICS FULL. */
@@ -68,8 +67,6 @@ static const char *metrics_mode_name(unsigned m) {
     return m == METRICS_RSSI ? "RSSI" : m == METRICS_SNR ? "SNR" : "FULL";
 }
 
-static const char *level_filter_name(lap_filter_t f) { return f == LAP_FILTER_EMA ? "EMA" : "MEDIAN"; }
-
 static void send_profile(const scan_config_t *c) {
     const profile_t *p = c->profile;
     reply_add("PROFILE {\"name\":\"%s\",\"description\":\"%s\",\"target\":\"%s\","
@@ -121,7 +118,7 @@ typedef struct {
     uint8_t version;
     uint8_t gain_mode, gain, metrics_mode, mode;
     uint16_t nfft;
-    uint8_t filter; /* lap_filter_t */
+    uint8_t unused; /* was the level filter (LEVELFILTER, removed): saved as 0, ignored */
 } timer_saved_t;
 static timer_saved_t timer_saved; /* applied on every switch to lap timer mode */
 static timer_saved_t timer_builtin; /* the defaults without a save (boot) */
@@ -130,8 +127,7 @@ static timer_saved_t timer_builtin; /* the defaults without a save (boot) */
 
 static void timer_saved_from(timer_saved_t *s, const scan_config_t *c) {
     *s = (timer_saved_t){.version = TIMER_SAVED_VERSION, .gain_mode = (uint8_t)c->gain_mode, .gain = c->gain,
-                         .metrics_mode = c->metrics_mode, .mode = (uint8_t)c->mode, .nfft = c->nfft,
-                         .filter = (uint8_t)rh_get_filter()};
+                         .metrics_mode = c->metrics_mode, .mode = (uint8_t)c->mode, .nfft = c->nfft};
 }
 
 static void timer_saved_apply(scan_config_t *c, const timer_saved_t *s) {
@@ -140,7 +136,6 @@ static void timer_saved_apply(scan_config_t *c, const timer_saved_t *s) {
     c->metrics_mode = s->metrics_mode;
     c->mode = (plan_mode_t)s->mode;
     set_fft(c, s->nfft);
-    rh_set_filter((lap_filter_t)s->filter);
 }
 
 /* The same limits as the commands that set these. */
@@ -149,7 +144,7 @@ static bool timer_saved_valid(const timer_saved_t *s) {
            (s->gain_mode == RADIO_GAIN_HARDWARE || (s->gain_mode == RADIO_GAIN_MANUAL && s->gain <= radio_caps()->gain_max)) &&
            (s->metrics_mode == METRICS_RSSI || s->metrics_mode == METRICS_SNR) &&
            (s->mode == PLAN_GROUP || s->mode == PLAN_SINGLE) && s->nfft >= 64 && s->nfft <= PSD_MAX_FFT &&
-           !(s->nfft & (s->nfft - 1)) && (s->filter == LAP_FILTER_MEDIAN || s->filter == LAP_FILTER_EMA);
+           !(s->nfft & (s->nfft - 1));
 }
 
 /* timer_saved from NVS; left alone (the defaults) when there is none. */
@@ -224,8 +219,7 @@ static bool rh_allowed(const char *line) {
     static const char *const exact[] = {"PROTOCOL?", "PROTOCOL MONITOR", "PROTOCOL RH", "INFO", "CONFIG?",
                                         "METRICS RSSI", "METRICS SNR", "METRICS?", "GAIN?", "GAIN HARDWARE",
                                         "FILTER AUTO", "MODE GROUP", "MODE SINGLE", "CONFIG SAVE",
-                                        "CONFIG RESET", "RECAL", "LEVELFILTER MEDIAN", "LEVELFILTER EMA",
-                                        "LEVELFILTER?", "PLATEAU?", "PHYIDLE?", "GPIO?", "SCAN STOP"};
+                                        "CONFIG RESET", "RECAL", "PLATEAU?", "PHYIDLE?", "GPIO?", "SCAN STOP"};
     static const char *const prefix[] = {"GAIN MANUAL ", "FFT ", "FILTER ", "IQCORR ", "PLATEAU ", "PHYIDLE ", "THROTTLE ", "GPIO "};
     for (unsigned j = 0; j < sizeof(exact) / sizeof(exact[0]); j++)
         if (!strcmp(line, exact[j])) return true;
@@ -246,7 +240,7 @@ static void send_status(const char *keyword) {
               "\"iq_corr\":%d,\"settle_us\":%" PRIu32 ",\"tskip\":%u,\"gain_mode\":\"%s\",\"gain\":%u,\"gain_max\":%u,\"rawiq_max\":%u,"
               "\"recal\":\"%s\",\"metrics\":\"%s\",\"rssi_hz\":%" PRIu32 ",\"search_hz\":%" PRIu32 ",\"dc_guard\":%u,"
               "\"ema_ms\":%u,\"clear_ms\":%u,\"signal_db\":%.1f,\"avg_shift\":%u,\"spec_every\":%u,\"spec_bins\":%u,"
-              "\"spec_span_hz\":%" PRIu32 ",\"spec_detector\":%u,\"fft\":\"%s\",\"level_filter\":\"%s\",\"plateau\":%u,\"throttle_hz\":%" PRIu32 ","
+              "\"spec_span_hz\":%" PRIu32 ",\"spec_detector\":%u,\"fft\":\"%s\",\"plateau\":%u,\"throttle_hz\":%" PRIu32 ","
               "\"phy_idle\":%u,\"phy_idle_min_us\":%" PRIu32 ",\"idle\":%d,\"wake_us\":%" PRIu32 ",\"link\":\"%s\",\"plan\":[",
               keyword, proto == PROTO_RH ? "RH" : "MONITOR", c.profile->name, c.running, c.enabled, c.mode == PLAN_GROUP ? "GROUP" : "SINGLE",
               c.capture_samples, c.nfft, c.segments, c.rate_code, c.filter, c.iq_corr, c.settle_us, radio_get_tune_skip(),
@@ -255,7 +249,7 @@ static void send_status(const char *keyword) {
               metrics_mode_name(c.metrics_mode), c.rssi_hz, c.search_hz, c.dc_guard,
               c.ema_ms, c.clear_ms, (double)c.signal_snr_db, c.avg_shift, c.spec_every,
               c.spec_bins, c.spec_span_hz, c.spec_detector, psd_fft_name((psd_fft_t)c.fft_type),
-              level_filter_name(rh_get_filter()), rh_get_plateau(), c.max_rotation_hz, c.phy_idle, c.phy_idle_min_us,
+              rh_get_plateau(), c.max_rotation_hz, c.phy_idle, c.phy_idle_min_us,
               idle, wake_us, link_port() == LINK_UART ? "uart" : "usb");
     for (unsigned j = 0; j < plan.nhops; j++) {
         const plan_hop_t *h = &plan.hop[j];
@@ -372,13 +366,6 @@ static void handle(char *line) {
         timer_saved = timer_builtin;
         set_proto(PROTO_RH); /* apply them now */
         link_text("OK\n");
-    } else if (!strcmp(line, "LEVELFILTER MEDIAN") || !strcmp(line, "LEVELFILTER EMA")) {
-        /* RotorHazard mode only: every switch to it applies the saved filter. */
-        if (proto != PROTO_RH) { link_text("ERR rh_only\n"); return; }
-        rh_set_filter(line[12] == 'E' ? LAP_FILTER_EMA : LAP_FILTER_MEDIAN);
-        link_text("OK\n");
-    } else if (!strcmp(line, "LEVELFILTER?")) {
-        link_printf("LEVELFILTER %s\n", level_filter_name(rh_get_filter()));
     } else if (sscanf(line, "PLATEAU %" SCNu32 " %c", &a, &extra) == 1 && a <= LAP_PLATEAU_MAX) {
         /* Both modes; not saved (CONFIG SAVE leaves it out). */
         rh_set_plateau(a);

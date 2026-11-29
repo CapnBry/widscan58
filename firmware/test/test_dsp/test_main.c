@@ -453,9 +453,56 @@ static void test_lap_window(void) {
     }
 }
 
+/* The passes RotorHazard's marshal page recomputes from a history: the
+ * server turns each peak or nadir into a point at its first update and,
+ * with a duration, one at its last; a crossing runs from a point above
+ * enter to the first below exit (or the end of the data), timed at the
+ * middle of the first and last points at its highest level, returned in
+ * half ms (pass2: twice the time). Written here from that description. */
+static unsigned marshal_passes(const lap_extremum_t *e, unsigned n, uint8_t enter, uint8_t exit_,
+                               uint32_t *pass2, unsigned max) {
+    unsigned np = 0, peak = 0;
+    bool crossing = false;
+    uint32_t first = 0, last = 0;
+    for (unsigned j = 0; j < n; j++) {
+        for (int end = 0; end < 2; end++) {
+            if (end && !e[j].duration_ms) break;
+            uint32_t t = e[j].first_ms + (end ? e[j].duration_ms : 0);
+            unsigned v = e[j].level;
+            if (!crossing && v > enter) crossing = true;
+            if (v >= peak) {
+                last = t;
+                if (v > peak) first = t, peak = v;
+            }
+            if (crossing && v < exit_) {
+                if (np < max) pass2[np] = first + last;
+                np++;
+                crossing = false;
+                peak = 0;
+            }
+        }
+    }
+    if (crossing) { /* a crossing at the end of the data counts too */
+        if (np < max) pass2[np] = first + last;
+        np++;
+    }
+    return np;
+}
+
+/* Everything the seat has ready to send, oldest first. */
+static unsigned pop_all(lap_seat_t *s, lap_extremum_t *e, unsigned max) {
+    unsigned n = 0;
+    bool peak;
+    while (n < max && lap_pop_extremum(s, &peak, &e[n])) {
+        TEST_ASSERT_EQUAL(peak, (e[n].flags & LAP_EXT_PEAK) != 0);
+        n++;
+    }
+    return n;
+}
+
 /* Peaks and nadirs: +/-1 noise makes none (hysteresis); the pass makes one
- * peak at 220 around the plateau's middle. The history starts rising, so
- * the floor before it is no nadir; the floor after it is still open. */
+ * peak at 220 whose middle is the pass. The history starts rising, so the
+ * floor before it is no nadir; the floor after it is still open. */
 static void test_lap_history(void) {
     lap_seat_t s;
     lap_init(&s, 190, 180);
@@ -465,11 +512,106 @@ static void test_lap_history(void) {
     TEST_ASSERT_TRUE(lap_pop_extremum(&s, &peak, &e));
     TEST_ASSERT_TRUE(peak);
     TEST_ASSERT_EQUAL(220, e.level);
+    TEST_ASSERT_INT_WITHIN(1, s.pass_ms, e.first_ms + e.duration_ms / 2);
     TEST_ASSERT_INT_WITHIN(5, PASS_PLATEAU_MID(1000), e.first_ms + e.duration_ms / 2);
     TEST_ASSERT_FALSE(lap_pop_extremum(&s, &peak, &e));
-    /* A long noisy stretch overflows nothing and stays bounded. */
+    /* A long noisy stretch stays bounded. */
     for (uint32_t t = 3000; t < 60000; t += 5) lap_feed(&s, t, (uint8_t)(160 + (t / 5) % 7), 5000);
-    TEST_ASSERT_TRUE(s.peaks.n <= LAP_HISTORY && s.nadirs.n <= LAP_HISTORY);
+    TEST_ASSERT_TRUE(s.hist.n <= LAP_HISTORY);
+}
+
+/* The marshal page's recompute lands on the live pass: a broad top and a
+ * bounce, at the peak level only and with plateau tolerances. With a
+ * tolerance the top is reported over the plateau at the peak level; the
+ * bounce's dip stays in the history. */
+static void test_lap_history_marshal(void) {
+    static const unsigned plateau[] = {0, 2, 4};
+    for (unsigned a = 0; a < 3; a++) {
+        for (int bounce = 0; bounce < 2; bounce++) {
+            lap_seat_t s;
+            lap_init(&s, 190, 180);
+            lap_set_plateau(&s, plateau[a]);
+            if (bounce) feed_bounce(&s, 1000);
+            else feed_broad(&s, 1000);
+            TEST_ASSERT_EQUAL(1, s.lap);
+            lap_extremum_t e[LAP_HISTORY];
+            unsigned n = pop_all(&s, e, LAP_HISTORY);
+            uint32_t pass2[2];
+            TEST_ASSERT_EQUAL(1, marshal_passes(e, n, 190, 180, pass2, 2));
+            TEST_ASSERT_UINT32_WITHIN(1, 2 * s.pass_ms, pass2[0]);
+            if (bounce) { /* peak, the dip, peak */
+                TEST_ASSERT_EQUAL(3, n);
+                TEST_ASSERT_UINT8_WITHIN(1, 195, e[1].level);
+                TEST_ASSERT_EQUAL(211, e[0].level);
+                TEST_ASSERT_EQUAL(plateau[a] ? 211 : 210, e[2].level); /* in the plateau: at the peak level */
+            }
+        }
+    }
+}
+
+/* Entries of a crossing in progress are held until it ends. */
+static void test_lap_history_held(void) {
+    lap_seat_t s;
+    lap_init(&s, 190, 180);
+    uint32_t t = 1000;
+    for (int k = 0; k < 80; k++, t += 5) lap_feed(&s, t, 160, 5000);
+    for (int k = 0; k < 80; k++, t += 5) lap_feed(&s, t, k < 40 ? 211 : 195, 5000); /* hump, then a dip */
+    for (int k = 0; k < 40; k++, t += 5) lap_feed(&s, t, 210, 5000);                 /* next hump: the dip ends */
+    TEST_ASSERT_TRUE(s.crossing);
+    TEST_ASSERT_TRUE(s.hist.n >= 2);
+    bool peak;
+    lap_extremum_t e;
+    TEST_ASSERT_FALSE(lap_pop_extremum(&s, &peak, &e));
+    for (int k = 0; k < 80; k++, t += 5) lap_feed(&s, t, 160, 5000);
+    TEST_ASSERT_FALSE(s.crossing);
+    TEST_ASSERT_TRUE(lap_pop_extremum(&s, &peak, &e));
+    TEST_ASSERT_TRUE(peak);
+}
+
+/* Unread, the history fills with wiggles between passes: merging keeps every
+ * pass's top and the nadir after it, so the recompute still finds each
+ * pass at its live time. */
+static void test_lap_history_overflow(void) {
+    lap_seat_t s;
+    lap_init(&s, 190, 180);
+    uint32_t t = 1000;
+    uint32_t live[4];
+    for (unsigned p = 0; p < 4; p++) {
+        for (int w = 0; w < 30; w++) /* 15 wiggles of 3 dB, 300 ms each way */
+            for (int k = 0; k < 60; k++, t += 5) lap_feed(&s, t, w & 1 ? 172 : 160, 5000);
+        t = feed_pass(&s, t, -1);
+        live[p] = s.pass_ms;
+        TEST_ASSERT_TRUE(s.hist.n <= LAP_HISTORY);
+    }
+    TEST_ASSERT_EQUAL(4, s.lap);
+    lap_extremum_t e[LAP_HISTORY];
+    unsigned n = pop_all(&s, e, LAP_HISTORY);
+    uint32_t pass2[5];
+    TEST_ASSERT_EQUAL(4, marshal_passes(e, n, 190, 180, pass2, 5));
+    for (unsigned p = 0; p < 4; p++) TEST_ASSERT_UINT32_WITHIN(1, 2 * live[p], pass2[p]);
+}
+
+/* Thresholds closer than the hysteresis: two crossings with a 3-code dip
+ * between them are still two peaks and a nadir below exit_at. */
+static void test_lap_history_close_thresholds(void) {
+    lap_seat_t s;
+    lap_init(&s, 190, 189);
+    uint32_t t = 1000;
+    uint32_t live[2];
+    for (int k = 0; k < 80; k++, t += 5) lap_feed(&s, t, 160, 5000);
+    for (int k = 0; k < 60; k++, t += 5) lap_feed(&s, t, 191, 5000);
+    for (int k = 0; k < 60; k++, t += 5) lap_feed(&s, t, 188, 5000);
+    live[0] = s.pass_ms;
+    for (int k = 0; k < 60; k++, t += 5) lap_feed(&s, t, 191, 5000);
+    for (int k = 0; k < 80; k++, t += 5) lap_feed(&s, t, 160, 5000);
+    live[1] = s.pass_ms;
+    TEST_ASSERT_EQUAL(2, s.lap);
+    lap_extremum_t e[LAP_HISTORY];
+    unsigned n = pop_all(&s, e, LAP_HISTORY);
+    uint32_t pass2[3];
+    TEST_ASSERT_EQUAL(2, marshal_passes(e, n, 190, 189, pass2, 3));
+    TEST_ASSERT_UINT32_WITHIN(1, 2 * live[0], pass2[0]);
+    TEST_ASSERT_UINT32_WITHIN(1, 2 * live[1], pass2[1]);
 }
 
 /* A frequency change keeps the lap count and thresholds and refills the
@@ -498,63 +640,23 @@ static void test_lap_reset_and_force(void) {
 static void test_lap_take_crossing(void) {
     lap_seat_t s;
     lap_init(&s, 190, 180);
-    lap_set_filter(&s, LAP_FILTER_EMA);
     TEST_ASSERT_FALSE(lap_take_crossing(&s));
     uint32_t t = 0;
-    for (; t < 50; t += 5) lap_feed(&s, t, 100, 5000);
+    for (; t < 400; t += 5) lap_feed(&s, t, 100, 5000);
     TEST_ASSERT_FALSE(lap_take_crossing(&s));
-    for (int i = 0; i < 3; i++, t += 5) lap_feed(&s, t, 250, 5000);
-    for (int i = 0; i < 3; i++, t += 5) lap_feed(&s, t, 100, 5000);
+    for (int i = 0; i < 40; i++, t += 5) lap_feed(&s, t, 250, 5000);
+    for (int i = 0; i < 60; i++, t += 5) lap_feed(&s, t, 100, 5000);
     TEST_ASSERT_EQUAL(1, s.lap); /* entered and left */
     TEST_ASSERT_FALSE(s.crossing);
     TEST_ASSERT_TRUE(lap_take_crossing(&s));
     TEST_ASSERT_FALSE(lap_take_crossing(&s));
 
-    for (int i = 0; i < 3; i++, t += 5) lap_feed(&s, t, 250, 5000);
+    for (int i = 0; i < 40; i++, t += 5) lap_feed(&s, t, 250, 5000);
     TEST_ASSERT_TRUE(s.crossing);
     TEST_ASSERT_TRUE(lap_take_crossing(&s));
     TEST_ASSERT_TRUE(lap_take_crossing(&s));
     lap_reset(&s); /* forgets it */
     TEST_ASSERT_FALSE(lap_take_crossing(&s));
-}
-
-/* LAP_FILTER_EMA: levels from the first update; one-update spikes removed;
- * the average's weight follows the update interval (time constant
- * LAP_EMA_TAU_US); a pass is detected and timed near its plateau's middle. */
-static void test_lap_ema(void) {
-    lap_seat_t s;
-    lap_init(&s, 190, 180);
-    lap_set_filter(&s, LAP_FILTER_EMA);
-    lap_feed(&s, 1000, 160, 0);
-    TEST_ASSERT_TRUE(s.valid);
-    TEST_ASSERT_EQUAL(160, s.level);
-    for (uint32_t t = 1001; t < 1100; t++) lap_feed(&s, t, t == 1050 ? 230 : 160, 1000);
-    TEST_ASSERT_EQUAL(160, s.node_peak);
-    /* Step 100 -> 200: the median passes it on the second update, then one
-     * update moves the average by 1 - exp(-dt / tau) of the step. */
-    static const struct { uint32_t dt_us; uint8_t expect; } step[] = {{1000, 131}, {3000, 167}, {20000, 200}};
-    for (unsigned a = 0; a < sizeof(step) / sizeof(step[0]); a++) {
-        lap_init(&s, 250, 240);
-        lap_set_filter(&s, LAP_FILTER_EMA);
-        uint32_t t = 1000, dt = step[a].dt_us / 1000;
-        for (int k = 0; k < 20; k++, t += dt) lap_feed(&s, t, 100, step[a].dt_us);
-        lap_feed(&s, t, 200, step[a].dt_us);
-        TEST_ASSERT_EQUAL(100, s.level);
-        lap_feed(&s, t + dt, 200, step[a].dt_us);
-        TEST_ASSERT_INT_WITHIN(1, step[a].expect, s.level);
-    }
-    lap_init(&s, 190, 180);
-    lap_set_filter(&s, LAP_FILTER_EMA);
-    feed_pass(&s, 1000, -1);
-    TEST_ASSERT_EQUAL(1, s.lap);
-    TEST_ASSERT_EQUAL(220, s.pass_peak);
-    TEST_ASSERT_INT_WITHIN(10, PASS_PLATEAU_MID(1000), s.pass_ms);
-    /* Switching back resets the levels, keeps the laps, and waits for the window again. */
-    lap_set_filter(&s, LAP_FILTER_MEDIAN);
-    TEST_ASSERT_FALSE(s.valid);
-    TEST_ASSERT_EQUAL(1, s.lap);
-    lap_feed(&s, 5000, 160, 5000);
-    TEST_ASSERT_FALSE(s.valid);
 }
 
 /* Channel list from 5.8 GHz MHz values, as the CHANNELS command builds it. */
@@ -691,9 +793,12 @@ int main(void) {
     RUN_TEST(test_lap_plateau);
     RUN_TEST(test_lap_window);
     RUN_TEST(test_lap_history);
+    RUN_TEST(test_lap_history_marshal);
+    RUN_TEST(test_lap_history_held);
+    RUN_TEST(test_lap_history_overflow);
+    RUN_TEST(test_lap_history_close_thresholds);
     RUN_TEST(test_lap_reset_and_force);
     RUN_TEST(test_lap_take_crossing);
-    RUN_TEST(test_lap_ema);
     RUN_TEST(test_plan_default_raceband);
     RUN_TEST(test_plan_groups);
     RUN_TEST(test_plan_ism);

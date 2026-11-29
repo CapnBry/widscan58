@@ -36,14 +36,16 @@ receivers. RotorHazard's server needs no changes: add the port to `GENERAL` →
 
 Built-in defaults: `FFT 64` (256 samples, always 4 segments; `CAPN` answers
 `ERR rh_mode`), `METRICS RSSI`, no display spectrum, `MODE GROUP`,
-`GAIN MANUAL 45` (as monitor mode), `LEVELFILTER MEDIAN`. With R1–R6 a seat
+`GAIN MANUAL 45` (as monitor mode). With R1–R6 a seat
 updates every ~1.5 ms (~660 /s); R1–R8 every ~1.96 ms (~510 /s)
 (`rh_check.py`'s `loop_time`, [RotorHazard.md](RotorHazard.md)).
 
 RotorHazard's UI can't set receiver settings, so `CONFIG SAVE` stores the
-gain, FFT, metric, LO plan and level filter as this mode's defaults (NVS blob
-`timer`, version 1, `commands.c`); they are applied on every switch to this
-mode. `CONFIG RESET` erases them.
+gain, FFT, metric and LO plan as this mode's defaults (NVS blob `timer`,
+version 1, `commands.c`); they are applied on every switch to this mode.
+`CONFIG RESET` erases them. The blob's last byte held the level filter
+(`LEVELFILTER MEDIAN|EMA`, removed 2026-11-29): it is saved as 0 and ignored
+on load, so blobs saved with `EMA` still load.
 
 ## Levels
 
@@ -60,17 +62,14 @@ spectrum code (code / 2 − 127.5): per-bin noise is below −63.75 dBFS.
 
 ## Detection
 
-**Level filter, `LEVELFILTER MEDIAN` (default):** a running median over the
-last 255 ms (at most 255 updates, so shorter above 1000 updates/s), as
-RotorHazard's own nodes use (255 samples at ~1 kHz). Nothing is reported for
-the first 255 ms after a reset. It comes from a histogram of the level codes,
-with a timestamp every 8th update. The seats are on the heap (~8.7 KB for 8).
-
-**`LEVELFILTER EMA`:** a median of 3, then an exponential average with a
-2.72 ms time constant (`LAP_EMA_TAU_US`) at any update rate: the weight
-1 − exp(−dt/τ) per update from its interval, as an integer Padé approximant
-(as FPVGateC5MK, alpha 0.3 at ~1030 /s). Reported from the first update, with
-the middle update's time less ~3 ms of average delay.
+**Level filter:** a running median over the last 255 ms (at most 255
+updates, so shorter above 1000 updates/s), as RotorHazard's own nodes use (255
+samples at ~1 kHz). Nothing is reported for the first 255 ms after a reset.
+It comes from a histogram of the level codes, with a timestamp every 8th
+update. The seats are on the heap (~8 KB for 8). An EMA alternative
+(`LEVELFILTER EMA`, FPVGateC5MK's median of 3 and 2.72 ms average) was
+removed on 2026-11-29: its noisy levels overflowed the history (below) and
+made double crossings.
 
 **Crossing and pass:** a crossing runs from EnterAt until below ExitAt. The
 pass is timed at the middle of the crossing's highest plateau: from its first
@@ -90,8 +89,38 @@ across any dips in between.
 - Streaming, any crossing length: the first time at each level from peak − N
   up (`plat_first`, N + 1 timestamps per seat, shifted up as the peak rises)
   and the last update within N.
-- Peaks and nadirs (4-code, 1 dB hysteresis, 8 queued each) feed the
-  server's RSSI graph.
+
+**History and the marshal page:** the server builds each seat's RSSI graph
+from the peaks and nadirs the board queues (`READ_LAP_EXTREMUMS`, one per
+poll, ~9.5 /s), saves it with the race, and its marshal page recalculates
+laps from it whenever the marshal changes EnterAt/ExitAt, uses Auto Adjust or
+taps the graph (`processRXData` in its `marshal.js`): a crossing from a point
+above EnterAt to the first below ExitAt, timed at the middle of the first and
+last points at its highest level. RotorHazard's nodes match it because they
+time passes by that rule and keep the highest unsent peak and lowest unsent
+nadir. `lap.c` makes the history give our pass time:
+
+- Peaks and nadirs end on a 4-code (1 dB) reversal. A peak also starts with
+  each crossing and ends with it, so each crossing has its own peaks and the
+  nadir after it is below ExitAt, even with EnterAt − ExitAt under 1 dB.
+- A crossing's peaks and nadirs are held (not sent) until it ends. Then its
+  first and last peaks within `PLATEAU` codes of the peak are set to the peak
+  level, the first from the plateau's first update and the last to its last
+  update (a no-op at `PLATEAU 0`). The server's graph shows those humps up to
+  0.5 dB high at their edges; dips and other humps inside stay as measured.
+- One queue of 16 alternating entries. When full it merges away its
+  shallowest wiggle: an entry with its lesser neighbour (around a nadir the
+  lower peak, around a peak the higher nadir; equal ones merge spans), never
+  a crossing's top or the nadir after it, nor a held peak within the plateau.
+  The old queues (8 peaks, 8 nadirs) dropped their oldest entry, crossing tops
+  included.
+- What still differs: a pass whose peak equals EnterAt counts live (≥) but not
+  on the marshal page (>), as with RotorHazard's nodes; two passes within one
+  server poll are one live lap (the node protocol reports the last pass) but
+  two on the marshal page; and the server reads the pass and the extremum in
+  two requests but times both by the second, so they can differ by the time
+  between the requests (as with RotorHazard's nodes; race 2 below 1 ms).
+- Measurements: [claude-log.md](claude-log.md), 2026-11-29.
 
 **Frequency changes:** a change keeps the lap count (the server counts passes
 by its change) and resets the seat, together with every seat already on that
@@ -133,7 +162,7 @@ the board: discovery, seats, polling, passes, comm errors.
 
 - A lap timer mode test needs a host polling, or the scan stops after 5 s.
 - `PROTOCOL RH` applies the user's saved defaults, so after switching, *set*
-  `MODE`, `FFT`, `GAIN`, `METRICS` and `LEVELFILTER` to what the test needs.
+  `MODE`, `FFT`, `GAIN` and `METRICS` to what the test needs.
   **Never `CONFIG SAVE` or `CONFIG RESET`.** Leave the settings as the test
   set them afterwards; there is no need to restore anything.
 - RotorHazard's port open (DTR and RTS cleared, as `rh_check.py` does through

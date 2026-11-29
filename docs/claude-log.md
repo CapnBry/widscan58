@@ -879,3 +879,66 @@ start to the next one's (`w_rot_from`, `rotation_start`); a window that ends
 no rotation keeps the last rate, a stopped scan reads 0. R1–R8: 60.8–61.1 /s;
 one channel (`FFT 1024`): 265.6–266.5 /s; `FFTTYPE R4` (one rotation per
 ~271 ms window): 3.7 /s.
+
+**Marshal page laps against live laps (2026-11-29).** A RotorHazard developer
+reported that the lap times on RotorHazard's marshal page differ from the ones
+recorded live. The marshal page recalculates every lap from the saved RSSI
+history (`processRXData`, `marshal.js`, the same in 4.5.0 and their main
+branch) as soon as EnterAt/ExitAt change, Auto Adjust runs or the graph is
+tapped: a crossing from a point above EnterAt to the first below ExitAt,
+timed at the middle of the first and last points at its highest level. The
+history is the server's list of the node's peaks and nadirs, one per poll
+(`READ_LAP_EXTREMUMS`; `PeakNadirHistory` in `BaseHardwareInterface.py`).
+RotorHazard's nodes match it: they time a pass by that rule (`RssiNode.cpp`)
+and keep only the highest unsent peak and lowest unsent nadir (equal peaks
+merge their spans), so a crossing's top always reaches the server. Ours did
+not, for two reasons: the pass is timed on the plateau (`PLATEAU 2`) while the
+history carried only the exact peak, and the queues (8 peaks, 8 nadirs)
+dropped their oldest entry when full.
+- Replay: the two flight captures of 2026-10-27 (`laps-1`, `laps-2`, R1 at
+  1050 /s, every other update used, ~525 /s as with R1–R8), through `lap.c` on
+  the host, polled every 105 ± 5 ms like the server (pass stats, then one
+  extremum), the history built with RotorHazard's own `PeakNadirHistory` and
+  recalculated with its unmodified `marshal.js` in node, at 4 threshold pairs
+  (120/100 … 90/75). Median filter, plateau 2: 0–16 laps per run moved
+  3–43 ms. Plateau 0: all within 0.5 ms, also at 250 ms polls. Either way a
+  pass peaking exactly at EnterAt had no marshal lap. EMA filter: the history
+  ran at the poll rate and lost entries; the marshal page found 7–32 of 31–64
+  live laps and moved most of those, up to 457 ms, at either plateau.
+- Race 2 on rotorhaz.lan (RotorHazard 4.5.0, firmware d7a9161, built-in
+  defaults: median, plateau 2, gain 45; R1, EnterAt 120 / ExitAt 100), 15
+  passes, saved through the run page's Save Laps and recalculated from the
+  database with `marshal.js`: 14 matched, 10 of them moved 3–18 ms (median of
+  all 8 ms; −15.8 to +17.9, both signs), 4 within 1 ms. The 15th (peak 120)
+  had no marshal lap: the board starts a crossing at EnterAt or above, as
+  RotorHazard's nodes do, the marshal page above it. History 5.4 entries/s, so
+  nothing was dropped.
+- Queue options, prototyped in the replay with the plateau rewrite (EMA, 105 ms
+  polls): RotorHazard-style slots kept 26–49 of 31–64 laps (double crossings
+  100–300 ms apart need peak, nadir, peak: ~3 reads), history delay p95
+  ~0.2 s; a 16-entry merging queue kept all but 0–3 and showed 1–9 extra
+  (passes that ended two in one poll, which the server records as one live
+  lap), delay 1.2–1.6 s while full (2.4–3.6 s at 250 ms polls: the history
+  still queued when a race stops is lost); slots plus a list of crossing tops
+  did as well as the queue with the slots' delay (p50 0.12 s, max 0.9 s). Chosen: the
+  merging queue (it keeps the dips and humps inside a crossing on the graph)
+  and removing EMA, which release 1.0 is unlikely to need; with the median the
+  queue rarely fills.
+- Now (claude-laptimer.md, "History and the marshal page"): a peak starts and
+  ends with each crossing; a crossing's entries are held until it ends, then
+  its first and last peaks within the plateau are set to the peak level over
+  the plateau's span; one 16-entry alternating queue merges its shallowest
+  wiggle when full and never a crossing's top or the nadir after it.
+  `LEVELFILTER` is gone (firmware, `CONFIG?`'s `level_filter`, web UI,
+  simulator); the `timer` blob keeps its layout with that byte saved as 0 and
+  ignored. Replay with the new `lap.c` (median, plateau 2, 105 and 250 ms
+  polls): every lap within 0.5 ms except, in `laps-2` at three of the four
+  pairs, one pass whose peak equals EnterAt; history delay p50 ~0.27 s (105 ms polls) and
+  ~0.4 s (250 ms). Seat 1064 → 988 B; static RAM below the RF dump bank 144 B
+  free (16 B before: the EMA code left IRAM; the queue merge and the crossing
+  end run from flash).
+- Race 3 on rotorhaz.lan with it (firmware 7b749a9-dirty, otherwise as race 2:
+  R1, 120/100, median, plateau 2), 15 passes, saved and recalculated the same
+  way: all 15 matched within 1.0 ms (−1.0 to +0.5, median 0.5), with both
+  RotorHazard 4.5.0's `marshal.js` and their main branch's. Peaks 121–141, so
+  none at EnterAt. History 4.6 entries/s, times in order.

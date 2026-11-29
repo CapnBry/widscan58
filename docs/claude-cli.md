@@ -8,7 +8,7 @@ the user-facing CLI guide is [cli-python.md](cli-python.md).
 In monitor mode every command works. In lap timer mode only these do (the
 rest answer `ERR rh_mode`): `PROTOCOL…`, `INFO`, `CONFIG?`, `CONFIG SAVE`,
 `CONFIG RESET`, `METRICS RSSI|SNR|?`, `GAIN …`, `FFT`, `FILTER`, `IQCORR`,
-`MODE GROUP|SINGLE`, `LEVELFILTER …`, `PLATEAU…`, `RECAL`, `THROTTLE`,
+`MODE GROUP|SINGLE`, `PLATEAU…`, `RECAL`, `THROTTLE`,
 `PHYIDLE…`, `GPIO…` and `SCAN STOP` (`rh_allowed`, `commands.c`). There, a
 command line must start with `A`–`P`, `S` or `T`.
 
@@ -17,7 +17,7 @@ command line must start with `A`–`P`, `S` or `T`.
 | Command | Purpose |
 |---|---|
 | `INFO` | `widscan58\|<target>\|<proto>\|<version>\|<commit time>\|<PHY version>` ([claude-firmware.md](claude-firmware.md)) |
-| `STATUS?` | Full configuration as JSON, including `rawiq_max`, `link`, `idle`, `wake_us`, `tskip`, `throttle_hz`, `ema_ms`/`clear_ms`, `level_filter`, `plateau`, `phy_idle`/`phy_idle_min_us`, `running` |
+| `STATUS?` | Full configuration as JSON, including `rawiq_max`, `link`, `idle`, `wake_us`, `tskip`, `throttle_hz`, `ema_ms`/`clear_ms`, `plateau`, `phy_idle`/`phy_idle_min_us`, `running` |
 | `CONFIG?` | `STATUS?` under another name (`CONFIG {…}`), allowed in lap timer mode |
 | `PROFILE?` | Band profile and active channel plan |
 | `TIMING?` | DSP time breakdown |
@@ -72,9 +72,8 @@ command line must start with `A`–`P`, `S` or `T`.
 | Command | Purpose |
 |---|---|
 | `PROTOCOL MONITOR\|RH`, `PROTOCOL?` | Host protocol. Each mode keeps its own scan settings; every `PROTOCOL MONITOR` applies `METRICS FULL`, every `PROTOCOL RH` (also a probe takeover, and boot) applies the saved lap timer defaults |
-| `CONFIG SAVE` | Lap timer mode only (`ERR rh_only` otherwise): save gain, `FFT`, `METRICS RSSI\|SNR`, `MODE` and `LEVELFILTER` to NVS as the lap timer defaults. Built-in defaults: `FFT 64`, `METRICS RSSI`, `MODE GROUP`, `GAIN MANUAL 45`, `LEVELFILTER MEDIAN` |
+| `CONFIG SAVE` | Lap timer mode only (`ERR rh_only` otherwise): save gain, `FFT`, `METRICS RSSI\|SNR` and `MODE` to NVS as the lap timer defaults. Built-in defaults: `FFT 64`, `METRICS RSSI`, `MODE GROUP`, `GAIN MANUAL 45` |
 | `CONFIG RESET` | Lap timer mode only: erase the saved defaults and apply the built-in ones |
-| `LEVELFILTER MEDIAN\|EMA`, `LEVELFILTER?` | Lap timer mode only (the query works in both): the seats' level filter ([claude-laptimer.md](claude-laptimer.md)). A change resets the seats' levels |
 | `PLATEAU <codes>`, `PLATEAU?` | Debug, both modes: pass plateau tolerance, 0–31 level codes (default 2, 0.5 dB). Not saved by `CONFIG SAVE`; kept across mode switches until a restart. A change mid-crossing restarts that crossing's plateau from its peak |
 
 Never send `CONFIG SAVE` or `CONFIG RESET` while testing: they change the

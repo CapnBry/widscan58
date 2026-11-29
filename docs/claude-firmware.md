@@ -196,7 +196,7 @@ bytes.** A new static variable or IRAM function can fail the link with
 - Scanner state and the command reply buffer: heap.
 - Cal cache and gain tables: the dump bank's lower half (`radio_c5.c`,
   `RADIO_RAM`).
-- Lap timer seats: heap (~8.7 KB for 8).
+- Lap timer seats: heap (~8 KB for 8).
 - UART interrupt handler, ring buffer and the FreeRTOS setup code only its
   driver uses: flash (`hot_iram.lf`, `widscan58_ringbuf_cold`).
   `CONFIG_UART_ISR_IN_IRAM` would take ~2.3 KB.

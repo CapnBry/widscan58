@@ -40,9 +40,6 @@ void rh_host_reset(int64_t now_us);
 /* Forget every seat's levels, peaks and crossing (lap_reset), e.g. when
  * the level metric changes. */
 void rh_reset_levels(void);
-/* Every seat's level filter (lap.h); a change resets the seats' levels. */
-void rh_set_filter(lap_filter_t f);
-lap_filter_t rh_get_filter(void);
 /* Every seat's pass plateau tolerance in level codes (lap_set_plateau);
  * not saved, kept until a restart. */
 void rh_set_plateau(unsigned codes);

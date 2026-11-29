@@ -53,14 +53,14 @@ sweep)
     [ $# -gt 0 ] || set -- 145/120 135/115 125/105 120/100 115/95 110/90 105/85
     build_replay "$out"
     for th in "$@"; do
-        n=$("$out/replay" "$out/laps.csv" "${th%/*}" "${th#*/}" median /dev/null 0 | grep -o '(pk' | wc -l)
+        n=$("$out/replay" "$out/laps.csv" "${th%/*}" "${th#*/}" /dev/null 0 | grep -o '(pk' | wc -l)
         echo "$th: $n passes"
     done
     ;;
 analyze)
     out=$1 enter=$2 exit_=$3 n=${4:-2}
     build_replay "$out"
-    "$out/replay" "$out/laps.csv" "$enter" "$exit_" median "$out/trace.csv" 0 "$n" > "$out/rep.txt"
+    "$out/replay" "$out/laps.csv" "$enter" "$exit_" "$out/trace.csv" 0 "$n" > "$out/rep.txt"
     python3 "$HERE/plot.py" "$out" --enter "$enter" --exit "$exit_" --n "$n" | tee "$out/passes.txt"
     echo "$out/timeline.png $out/pass_detail.png"
     ;;

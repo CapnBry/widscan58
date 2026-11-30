@@ -1,4 +1,11 @@
-# Name,   Type, SubType, Offset,  Size
-nvs,      data, nvs,     0x9000,  0x6000
-phy_init, data, phy,     0xf000,  0x1000
-factory,  app,  factory, 0x10000, 0x1F0000
+# Name,   Type, SubType, Offset,   Size
+# Two OTA slots for field updates over USB or the host UART. nvs is where it
+# always was, so saved settings survive the change. diag is the alignment gap
+# before ota_0 (records need a magic and CRC: it can hold stale app bytes);
+# storage is reserved raw space (no filesystem). See docs/claude-firmware.md.
+nvs,      data, nvs,     0x9000,   0x6000
+otadata,  data, ota,     0xf000,   0x2000
+diag,     data, 0x40,    0x11000,  0xf000
+ota_0,    app,  ota_0,   0x20000,  0x180000
+ota_1,    app,  ota_1,   0x1a0000, 0x180000
+storage,  data, 0x41,    0x320000, 0xe0000

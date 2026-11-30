@@ -5,7 +5,8 @@ Copies each env's bootloader, partition table and app into <out>/<env>/ and
 writes <out>/manifest.json in ESP Web Tools' manifest format, plus a sha256
 per part that the web UI checks before flashing, and the commit time (the
 one the firmware's INFO reports) as "date". Offsets come from the IDF
-build's flasher_args.json (the bootloader is at 0x2000 on the C5, 0x0 on the S3).
+build's flasher_args.json (the bootloader is at 0x2000 on the C5, 0x0 on the S3;
+the app at 0x20000, in ota_0).
 
     tools/pages_firmware.py --version "$(git describe --tags --always --dirty)" \\
         web/dist/firmware esp32c5 [esp32s3]
@@ -24,7 +25,9 @@ BUILD = ROOT / "firmware" / ".pio" / "build"
 # esptool-js reports these names (ROM CHIP_NAME); the web UI matches on them.
 CHIP_FAMILY = {"esp32c5": "ESP32-C5", "esp32s3": "ESP32-S3"}
 # flasher_args.json section -> file name in the PlatformIO build directory.
-PARTS = {"bootloader": "bootloader.bin", "partition-table": "partitions.bin", "app": "firmware.bin"}
+# otadata resets the boot slot to ota_0, where the app goes.
+PARTS = {"bootloader": "bootloader.bin", "partition-table": "partitions.bin",
+         "otadata": "ota_data_initial.bin", "app": "firmware.bin"}
 
 
 def main() -> None:

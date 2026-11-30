@@ -957,3 +957,18 @@ dropped their oldest entry when full.
   ms and one at −0.1, with both versions of `marshal.js`. The 16th (lap 5,
   peak 120 = EnterAt) had no marshal lap: RotorHazard's `>` in `marshal.js`
   and `calibration.py`. History 4.8 entries/s, in order.
+
+**Partition table for OTA (2026-11-29).** Built the 2026-11-06 layout
+(claude-firmware.md, "Partition table"): nvs 0x9000 0x6000 (unchanged),
+otadata 0xf000 0x2000, diag (data 0x40) 0x11000 0xf000, ota_0 0x20000 and
+ota_1 0x1a0000 at 1.5 MB each, storage (data 0x41, raw) 0x320000 0xe0000. Chosen
+over the October layout because its flash coredump doesn't fit static RAM
+(−912 B at 44539f5) and nvs keeps its offset and size; it also matches
+FPVGateC5MK's nvs and otadata offsets. The update protocol itself, the crash
+record and rollback are not built. Static RAM below the RF dump bank 144 B
+free with either table; C5 app 693 KB, S3 592 KB, both well inside a slot.
+`flash.sh`, `displayflash.py` and `pages_firmware.py` take offsets from
+`flasher_args.json` and write `ota_data_initial.bin`. Flashed the C5 on
+rotorhaz.lan over USB from the Pi (esptool 5.7.0 in its own venv,
+`~/widscan58flash/`, RotorHazard stopped): all four parts verified, the board
+booted with its settings, and RotorHazard 4.5.0 found 8 nodes after the restart.

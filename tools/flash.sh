@@ -42,11 +42,20 @@ s.reset_input_buffer()
 ' "$port"
 fi
 
-boot_offset=0x0
-[[ $env == esp32c5 ]] && boot_offset=0x2000 # C5 ROM loads the bootloader from 0x2000
+# Offsets from the IDF build (bootloader 0x2000 on the C5, 0x0 on the S3; app
+# in ota_0). otadata is written too: a board left running from ota_1 would
+# otherwise ignore the new ota_0.
+mapfile -t parts < <(python3 - "$build" <<'PY'
+import json, sys
+build = sys.argv[1]
+args = json.load(open(f"{build}/flasher_args.json"))
+for section, name in (("bootloader", "bootloader.bin"), ("partition-table", "partitions.bin"),
+                      ("otadata", "ota_data_initial.bin"), ("app", "firmware.bin")):
+    print(args[section]["offset"]); print(f"{build}/{name}")
+PY
+)
 "$esptool" --chip "$env" -p "$port" --before "$before" --after watchdog-reset \
-    write-flash --flash-mode dio --flash-freq 80m --flash-size 4MB \
-    "$boot_offset" "$build/bootloader.bin" 0x8000 "$build/partitions.bin" 0x10000 "$build/firmware.bin"
+    write-flash --flash-mode dio --flash-freq 80m --flash-size 4MB "${parts[@]}"
 
 # esptool (pyserial) leaves the tty at VMIN=0, which Chrome's Web Serial
 # misreports as "The device has been lost"; see tools/ttyfix.py.

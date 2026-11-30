@@ -32,7 +32,7 @@ Don't sink time into it. The reliable path:
 
 1. Hold BOOT, tap EN, release BOOT.
 2. Run `tools/flash.sh --manual`, or from `firmware/.pio/build/esp32s3`:
-   `esptool --before no-reset --after watchdog-reset write-flash 0x0 bootloader.bin 0x8000 partitions.bin 0x10000 firmware.bin`
+   `esptool --before no-reset --after watchdog-reset write-flash 0x0 bootloader.bin 0x8000 partitions.bin 0xf000 ota_data_initial.bin 0x20000 firmware.bin`
 
 `pio run -e esp32s3 -t upload` (esptool's `usb-reset`) usually works with no
 buttons.

@@ -1,6 +1,6 @@
 # Firmware internals
 
-Developer notes for `firmware/`: build system, design (tasks, LO planner,
+Developer notes for `firmware/`: build system, partition table, design (tasks, LO planner,
 calibration cache, DSP, frames), memory layout, boot and
 protocol switching, idle, host UART, GPIO and status LEDs. Overview in
 [../CLAUDE.md](../CLAUDE.md). Flashing is in [claude-flashing.md](claude-flashing.md),
@@ -50,6 +50,29 @@ build in ~18 s. A new IDF API needs its component added to `REQUIRES`.
 - lwIP stays: IDF 5.5 can't build Wi-Fi without it (`esp_err_to_name.c`).
 - Turning off Wi-Fi enterprise support adds files: wpa_supplicant then builds
   its own TLS instead of using mbedTLS. Leave it on.
+
+### Partition table (`partitions.csv`, both targets, 4 MB)
+
+| Name | Type | Offset | Size | Use |
+|---|---|---|---|---|
+| nvs | nvs | 0x9000 | 24 KB | settings (namespace `widscan58`) |
+| otadata | ota | 0xf000 | 8 KB | which slot boots |
+| diag | data 0x40 | 0x11000 | 60 KB | reserved: crash record, boot log |
+| ota_0 | app | 0x20000 | 1.5 MB | serial flashes go here |
+| ota_1 | app | 0x1a0000 | 1.5 MB | second slot for field updates |
+| storage | data 0x41 | 0x320000 | 896 KB | reserved, raw (no filesystem) |
+
+Built for field updates over USB or the host UART (not implemented yet; the
+design is in claude-log.md, "Partition table for OTA"). nvs has the same offset and size as the
+old factory-app table, so moving a board to this table keeps its settings.
+diag may hold bytes of the old app: anything stored there needs a magic and
+CRC. Every serial flash (`tools/flash.sh`, `tools/displayflash.py`, the web
+flasher's manifest from `tools/pages_firmware.py`) writes
+`ota_data_initial.bin` at 0xf000 as well, with offsets from the build's
+`flasher_args.json`: a board running from ota_1 would otherwise keep booting
+it. Rollback (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`) is off; turning it on
+later means a USB reflash of the bootloader. The table itself costs no static
+RAM (144 B free below the RF dump bank before and after).
 
 ### Firmware version
 

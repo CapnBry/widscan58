@@ -18,6 +18,7 @@ Run with PlatformIO's Python (it has esptool):
 """
 import argparse
 import glob
+import json
 import os
 import subprocess
 import sys
@@ -73,6 +74,19 @@ def enter_passthru(s):
     s.baudrate = 115200  # the ROM's rate; the display has switched too
 
 
+def flash_parts(build):
+    """Offsets and files from the IDF build: bootloader 0x2000, partition table,
+    otadata (back to ota_0, or a board running from ota_1 would ignore the
+    new image) and the app in ota_0."""
+    with open(os.path.join(build, "flasher_args.json")) as f:
+        args = json.load(f)
+    parts = []
+    for section, name in (("bootloader", "bootloader.bin"), ("partition-table", "partitions.bin"),
+                          ("otadata", "ota_data_initial.bin"), ("app", "firmware.bin")):
+        parts += [args[section]["offset"], os.path.join(build, name)]
+    return parts
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", default=None, help="the display's USB port (default: the first CH340)")
@@ -94,9 +108,7 @@ def main():
     esptool.main(
         ["--chip", ENV, "--baud", str(args.baud), "--before", "no-reset", "--after", "watchdog-reset",
          "write-flash", "--flash-mode", "dio", "--flash-freq", "80m", "--flash-size", "4MB",
-         "0x2000", os.path.join(build, "bootloader.bin"),
-         "0x8000", os.path.join(build, "partitions.bin"),
-         "0x10000", os.path.join(build, "firmware.bin")],
+         *flash_parts(build)],
         esp=esp,
     )
     s.close()

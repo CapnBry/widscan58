@@ -98,7 +98,7 @@ python3 tools/widscan58cli.py cmd 'STATUS?'   # talk to the board
 
 | File | Contents |
 |---|---|
-| [docs/claude-firmware.md](docs/claude-firmware.md) | Build, slim build, PHY ABI, design (tasks, LO planner, cal cache, DSP, frames), IRAM and static RAM, firmware version, boot and protocol switching, idle, host UART, GPIO storage, status LEDs |
+| [docs/claude-firmware.md](docs/claude-firmware.md) | Build, slim build, PHY ABI, partition table, design (tasks, LO planner, cal cache, DSP, frames), IRAM and static RAM, firmware version, boot and protocol switching, idle, host UART, GPIO storage, status LEDs |
 | [docs/claude-flashing.md](docs/claude-flashing.md) | Flashing both targets, the C5 ROM bug, recovery, bootloader entry, the VMIN/"device lost" problem |
 | [docs/claude-rf.md](docs/claude-rf.md) | esp-sdr capture path, band profiles and the S3 scaling, receive path, C5 ADC rate and filters, calibration and tuning, IQ correction, board spurs, 2.4 GHz band, gain and noise levels, power calibration |
 | [docs/claude-performance.md](docs/claude-performance.md) | Hop times and update rates per setting, rotation throttle, current draw |

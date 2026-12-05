@@ -568,6 +568,60 @@ static void test_lap_history_held(void) {
     TEST_ASSERT_TRUE(peak);
 }
 
+/* A slow pass, like race 5's lap at 53.9 s (2026-12-05): above exit_at for
+ * ~2.1 s with a hump, a dip and a lower hump. The hump stays within the
+ * plateau longer before its peak than after (157 lasts 200 ms: the median
+ * removes a shorter one), so the peak level alone is ~125 ms off the
+ * plateau's middle. Shorter than LAP_HOLD_MS, so its top is set and the
+ * recompute lands on the live pass (with a 2 s hold it is 125 ms off). */
+static void test_lap_history_slow_pass(void) {
+    lap_seat_t s;
+    lap_init(&s, 120, 70);
+    uint32_t t = 1000;
+    static const struct { uint8_t v; int ms; } seg[] = {
+        {40, 500}, {92, 300}, {107, 300}, {99, 200}, {155, 300}, {157, 200},
+        {155, 50}, {126, 400}, {149, 300}, {100, 1000}, {60, 600}, {40, 500},
+    };
+    for (unsigned a = 0; a < sizeof(seg) / sizeof(seg[0]); a++)
+        for (int k = 0; k < seg[a].ms; k += 2, t += 2) lap_feed(&s, t, seg[a].v, 2000);
+    TEST_ASSERT_EQUAL(1, s.lap);
+    lap_extremum_t e[LAP_HISTORY];
+    unsigned n = pop_all(&s, e, LAP_HISTORY);
+    uint32_t pass2[2];
+    TEST_ASSERT_EQUAL(1, marshal_passes(e, n, 120, 70, pass2, 2));
+    TEST_ASSERT_UINT32_WITHIN(1, 2 * s.pass_ms, pass2[0]);
+}
+
+/* Thresholds below the signal: the crossing never ends. Its entries are
+ * held for LAP_HOLD_MS only, then sent as measured, as the rest of it is. */
+static void test_lap_history_long_crossing(void) {
+    lap_seat_t s;
+    lap_init(&s, 15, 10);
+    uint32_t t = 1000, start = 0;
+    bool peak;
+    lap_extremum_t e;
+    unsigned sent = 0;
+    for (int w = 0; w < 100; w++) /* 10 s of 18 <-> 23, 100 ms each way */
+        for (int k = 0; k < 20; k++, t += 5) {
+            lap_feed(&s, t, w & 1 ? 23 : 18, 5000);
+            if (s.crossing && !start) start = s.level_ms;
+            if (lap_pop_extremum(&s, &peak, &e)) {
+                if (!sent) TEST_ASSERT_TRUE(s.level_ms - start >= LAP_HOLD_MS);
+                sent++;
+            }
+        }
+    TEST_ASSERT_TRUE(s.crossing);
+    TEST_ASSERT_EQUAL(0, s.lap);
+    TEST_ASSERT_TRUE(start > 0);
+    TEST_ASSERT_TRUE(sent >= 50); /* a peak and a nadir per 200 ms, after the hold */
+    for (int k = 0; k < 80; k++, t += 5) lap_feed(&s, t, 5, 5000);
+    TEST_ASSERT_FALSE(s.crossing);
+    TEST_ASSERT_EQUAL(1, s.lap);
+    unsigned n = 0;
+    while (lap_pop_extremum(&s, &peak, &e)) n++;
+    TEST_ASSERT_TRUE(n >= 1); /* the crossing's last peak */
+}
+
 /* Unread, the history fills with wiggles between passes: merging keeps every
  * pass's top and the nadir after it, so the recompute still finds each
  * pass at its live time. */
@@ -795,6 +849,8 @@ int main(void) {
     RUN_TEST(test_lap_history);
     RUN_TEST(test_lap_history_marshal);
     RUN_TEST(test_lap_history_held);
+    RUN_TEST(test_lap_history_slow_pass);
+    RUN_TEST(test_lap_history_long_crossing);
     RUN_TEST(test_lap_history_overflow);
     RUN_TEST(test_lap_history_close_thresholds);
     RUN_TEST(test_lap_reset_and_force);

@@ -108,6 +108,13 @@ nadir. `lap.c` makes the history give our pass time:
   level, the first from the plateau's first update and the last to its last
   update (a no-op at `PLATEAU 0`). The server's graph shows those humps up to
   0.5 dB high at their edges; dips and other humps inside stay as measured.
+- The hold lasts at most 5 s (`LAP_HOLD_MS`; real passes at a low ExitAt
+  reached 2.1 s in race 5, 2026-12-05). A longer crossing, e.g.
+  EnterAt/ExitAt below a VTX that stays in range, sends what it holds then
+  and the rest as measured, with no top set: RotorHazard's nodes send their
+  history during a crossing too. Before 2026-12-05 the hold had no limit, and
+  such a crossing sent nothing, so the server's saved graph was empty until
+  the level dropped below ExitAt.
 - One queue of 16 alternating entries. When full it merges away its
   shallowest wiggle: an entry with its lesser neighbour (around a nadir the
   lower peak, around a peak the higher nadir; equal ones merge spans), never

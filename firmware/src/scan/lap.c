@@ -67,16 +67,24 @@ static IRAM_ATTR void ext_start(lap_seat_t *s, uint8_t v, uint32_t t, uint8_t fl
 static IRAM_ATTR void ext_close(lap_seat_t *s) {
     lap_extremum_t e = s->ext;
     e.duration_ms = span_ms(e.first_ms, s->ext_last_ms);
-    e.flags = (uint8_t)((e.flags & LAP_EXT_KEY) | (s->dir > 0 ? LAP_EXT_PEAK : 0) | (s->crossing ? LAP_EXT_HELD : 0));
+    e.flags = (uint8_t)((e.flags & LAP_EXT_KEY) | (s->dir > 0 ? LAP_EXT_PEAK : 0) | (s->hold ? LAP_EXT_HELD : 0));
     if (s->hist.n == LAP_HISTORY) queue_make_room(s);
     s->hist.e[s->hist.n++] = e;
 }
 
+/* A crossing has held its entries for LAP_HOLD_MS: send them and the rest
+ * of it as measured, without the top set at its end. Once per long
+ * crossing: kept out of IRAM. */
+static __attribute__((noinline)) void history_hold_expired(lap_seat_t *s) {
+    for (unsigned i = 0; i < s->hist.n; i++) s->hist.e[i].flags &= (uint8_t)~LAP_EXT_HELD;
+    s->hold = false;
+}
+
 /* The crossing ends (still s->crossing): end its last peak, start the nadir
- * after it (a key entry), release its held entries, and set its top: the
- * first and last held peaks within the plateau become the peak level, from
- * the plateau's first update to its last. Once per crossing: kept out of
- * IRAM. */
+ * after it (a key entry), and, if it still holds its entries, release them
+ * and set its top: the first and last held peaks within the plateau become
+ * the peak level, from the plateau's first update to its last. Once per
+ * crossing: kept out of IRAM. */
 static __attribute__((noinline)) void history_end_crossing(lap_seat_t *s, uint32_t first, uint32_t last) {
     if (s->dir > 0) {
         ext_close(s);
@@ -85,6 +93,8 @@ static __attribute__((noinline)) void history_end_crossing(lap_seat_t *s, uint32
     } else {
         s->ext.flags |= LAP_EXT_KEY;
     }
+    if (!s->hold) return; /* held past LAP_HOLD_MS: sent as measured */
+    s->hold = false;
     lap_queue_t *q = &s->hist;
     int top_first = -1, top_last = -1;
     for (unsigned i = 0; i < q->n; i++) {
@@ -134,6 +144,7 @@ void lap_reset(lap_seat_t *s) {
     s->node_peak = 0;
     s->node_nadir = 255;
     s->crossing = false;
+    s->hold = false;
     s->entered = false;
     s->pass_nadir = 255;
     s->dir = +1;
@@ -186,6 +197,8 @@ static IRAM_ATTR void filtered(lap_seat_t *s, uint32_t t, uint8_t v) {
         s->dir = +1;
         ext_start(s, v, t, 0);
         s->crossing = true;
+        s->hold = true;
+        s->cross_ms = t;
         s->entered = true;
         s->cur_peak = v;
         s->cur_first_ms = s->cur_last_ms = t;
@@ -194,6 +207,7 @@ static IRAM_ATTR void filtered(lap_seat_t *s, uint32_t t, uint8_t v) {
             s->plat_last_ms = t;
         }
     } else if (s->crossing) {
+        if (s->hold && t - s->cross_ms >= LAP_HOLD_MS) history_hold_expired(s);
         if (v > s->cur_peak) {
             if (n) { /* the levels above the old peak are first reached now */
                 unsigned d = v - s->cur_peak;

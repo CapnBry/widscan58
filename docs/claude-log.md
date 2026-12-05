@@ -972,3 +972,56 @@ free with either table; C5 app 693 KB, S3 592 KB, both well inside a slot.
 rotorhaz.lan over USB from the Pi (esptool 5.7.0 in its own venv,
 `~/widscan58flash/`, RotorHazard stopped): all four parts verified, the board
 booted with its settings, and RotorHazard 4.5.0 found 8 nodes after the restart.
+
+**History stalled by a crossing that never ends (2026-12-05).** In a test
+race on rotorhaz.lan with EnterAt 15 / ExitAt 10 and R1 reading 18–23, the
+saved graph had only a couple of points until the thresholds were raised
+above the signal; the live graph (`READ_RSSI`) looked right throughout.
+Cause: `lap.c` held a crossing's peaks and nadirs until it ended (for the
+plateau rewrite of its top), and `lap_pop_extremum` sends nothing past a
+held entry, so a crossing that never dropped below ExitAt sent no history.
+RotorHazard's nodes send theirs during a crossing. Now the hold lasts at
+most `LAP_HOLD_MS` (2 s): after that the crossing sends what it holds and
+the rest as measured, without the top rewrite, so the marshal page may time
+such a crossing slightly differently from the live pass. Host test
+`test_lap_history_long_crossing` (10 s at 18 ↔ 23, 15/10): nothing sent
+before, sent from 2 s on after.
+- Race 5 on rotorhaz.lan (firmware eb2ca17-dirty with the 2 s hold, R1,
+  88 s, not saved; history read with the server's `current_race_marshal`):
+  started at 15/10 with the level at ~22–60 between passes, then 120/70 from
+  45 s. The 15/10 stretch had 4–24 history points per 2 s throughout (567
+  points in all). `marshal.js`'s rule at 120/70 over the whole history found
+  6 laps: the 3 flown at 15/10 (no live laps there, as expected) and the 3
+  live laps after the change, at +0.0, +0.5 and +14.5 ms. The 14.5 ms one
+  stayed above ExitAt 70 for ~2.1 s (peak 157, a dip to 126, a second hump
+  to 149), so its hold expired and its top was sent unrewritten; the other two
+  lasted ~1.4–1.5 s. Real crossings at a low ExitAt reach 2 s.
+- `LAP_HOLD_MS` raised to 5 s for that. Entry times are the board's own,
+  so a later send doesn't change them; a normal pass is ~5 entries, well
+  under the 16-entry queue. Cost: a never-ending crossing's graph lags up to
+  5 s, and its first 5 s (~18 entries at race 5's rate) merge a couple of
+  1–2 dB floor wiggles; a race stopped during a hold loses up to 5 s.
+- Race 6 (firmware with the 5 s hold, R1, 121 s, not saved): 15/10 from the
+  start, EnterAt 120 at 68 s (a typo, 12020, at 54 s was rejected by the
+  server's range check and never reached the board); ExitAt stayed 10, so
+  the crossing never ended. History: 665 points, in order, through the whole
+  race; 1–3 per 2 s only at 46–72 s, with the drone sitting at 40–49 (inside
+  the 1 dB hysteresis). `marshal.js`'s rule at 120/70 found all 8 passes
+  (peaks 144–158), 4 before the switch and 4 after. No pass fell in the first
+  5 s, so merging inside the hold wasn't exercised with a pass in it.
+- Its one live lap came from the server's FORCE_END_CROSSING at race stop:
+  pass peak 158 at 18.1 s, reported at 83.676 s. The pass was ~103 s old, and
+  READ_LAP_PASS_STATS carries the time since the pass in 16 bits (as
+  RotorHazard's nodes do), so it wrapped at 65.536 s:
+  121.5 − (103.4 − 65.5) = 83.7. Only a crossing that lasts over 65 s can
+  do this.
+- Not flown again for the slow pass: race 6's ExitAt stayed 10 (the server's
+  edit page, open since before 15/10 was set over the socket, still showed
+  70, so only EnterAt was sent). Host test `test_lap_history_slow_pass`
+  instead: a 2.1 s crossing shaped like race 5's 53.9 s lap; the recompute
+  matches the live pass with the 5 s hold and is 125 ms off with 2 s.
+- The threshold change itself: the server wrote ExitAt 70 first, then
+  EnterAt 120 3 s later. In between EnterAt (15) was below ExitAt (70) with
+  the level at ~45, so every other update started and ended a crossing: 27
+  live passes, one per poll (~112 ms apart), all under the server's minimum
+  lap. RotorHazard's nodes have the same start/end rule.

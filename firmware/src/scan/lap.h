@@ -36,7 +36,10 @@
  *   and last peaks within the plateau tolerance are set to the peak level,
  *   the first starting at the plateau's first update and the last ending at
  *   its last, so the marshal page's rule lands on the pass time. Peaks and
- *   dips inside stay as measured.
+ *   dips inside stay as measured. A crossing longer than LAP_HOLD_MS (e.g.
+ *   thresholds below a VTX that sits in range) sends what it holds then and
+ *   the rest as measured, with no top set, so the server's graph never
+ *   stalls.
  * - A full queue merges away its shallowest wiggle (a peak or nadir with
  *   its lesser neighbour) instead of dropping its oldest entry, so the
  *   highest peaks and lowest nadirs stay; a crossing's top and the nadir
@@ -47,6 +50,7 @@
 
 #define LAP_HISTORY 16     /* queued peaks and nadirs; merged when full */
 #define LAP_HYSTERESIS 4   /* level codes (1 dB) a reversal must exceed to end a peak or nadir */
+#define LAP_HOLD_MS 5000   /* longest a crossing holds its peaks and nadirs back from the server */
 #define LAP_WINDOW_MS 255  /* median window */
 #define LAP_MAX_SAMPLES 255 /* window cap: one byte per histogram bin */
 #define LAP_TS_EVERY 8     /* updates per stored timestamp */
@@ -92,6 +96,8 @@ typedef struct {
     uint32_t level_ms;
     uint8_t node_peak, node_nadir; /* since the reset */
     bool crossing;
+    bool hold;             /* the crossing holds its history entries (until it ends or LAP_HOLD_MS) */
+    uint32_t cross_ms;     /* the crossing's first update */
     volatile bool entered; /* a crossing started since lap_take_crossing (status LED) */
     uint8_t lap;           /* passes so far (wraps); kept across resets */
     uint32_t pass_ms;      /* time of the last pass */

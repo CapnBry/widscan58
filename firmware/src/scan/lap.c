@@ -177,6 +177,7 @@ static IRAM_ATTR void filtered(lap_seat_t *s, uint32_t t, uint8_t v) {
 
     /* Peaks and nadirs, with hysteresis so noise does not flood the queue. */
     if (!s->valid) {
+        s->dir = v >= s->enter_at ? +1 : -1; /* the level before the first crossing is a nadir */
         ext_start(s, v, t, 0);
     } else if (v == s->ext.level) {
         s->ext_last_ms = t;
@@ -289,9 +290,24 @@ bool lap_take_crossing(lap_seat_t *s) {
     return entered || s->crossing;
 }
 
+/* Nothing queued: send the peak or nadir in progress as it stands once it
+ * has lasted LAP_OPEN_REPORT_MS, unless a crossing holds it, and start the
+ * next one at the latest level (the extreme since then), so every entry
+ * carries a level the signal had. */
+static bool pop_open(lap_seat_t *s, bool *is_peak, lap_extremum_t *out) {
+    if (!s->valid || s->hold || s->level_ms - s->ext.first_ms < LAP_OPEN_REPORT_MS) return false;
+    *is_peak = s->dir > 0;
+    *out = s->ext;
+    out->duration_ms = span_ms(s->ext.first_ms, s->ext_last_ms);
+    out->flags = (uint8_t)((s->ext.flags & LAP_EXT_KEY) | (*is_peak ? LAP_EXT_PEAK : 0));
+    ext_start(s, s->level, s->level_ms, s->ext.flags & LAP_EXT_KEY);
+    return true;
+}
+
 bool lap_pop_extremum(lap_seat_t *s, bool *is_peak, lap_extremum_t *out) {
     lap_queue_t *q = &s->hist;
-    if (!q->n || (q->e[0].flags & LAP_EXT_HELD)) return false;
+    if (!q->n) return pop_open(s, is_peak, out);
+    if (q->e[0].flags & LAP_EXT_HELD) return false;
     *out = q->e[0];
     *is_peak = (out->flags & LAP_EXT_PEAK) != 0;
     queue_remove(q, 0, 1);

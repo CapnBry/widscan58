@@ -501,14 +501,17 @@ static unsigned pop_all(lap_seat_t *s, lap_extremum_t *e, unsigned max) {
 }
 
 /* Peaks and nadirs: +/-1 noise makes none (hysteresis); the pass makes one
- * peak at 220 whose middle is the pass. The history starts rising, so the
- * floor before it is no nadir; the floor after it is still open. */
+ * peak at 220 whose middle is the pass. The history starts with a nadir, so
+ * the floor before the pass is one; the floor after it is still open. */
 static void test_lap_history(void) {
     lap_seat_t s;
     lap_init(&s, 190, 180);
     feed_pass(&s, 1000, -1);
     bool peak;
     lap_extremum_t e;
+    TEST_ASSERT_TRUE(lap_pop_extremum(&s, &peak, &e));
+    TEST_ASSERT_FALSE(peak);
+    TEST_ASSERT_UINT8_WITHIN(1, 160, e.level);
     TEST_ASSERT_TRUE(lap_pop_extremum(&s, &peak, &e));
     TEST_ASSERT_TRUE(peak);
     TEST_ASSERT_EQUAL(220, e.level);
@@ -539,11 +542,12 @@ static void test_lap_history_marshal(void) {
             uint32_t pass2[2];
             TEST_ASSERT_EQUAL(1, marshal_passes(e, n, 190, 180, pass2, 2));
             TEST_ASSERT_UINT32_WITHIN(1, 2 * s.pass_ms, pass2[0]);
-            if (bounce) { /* peak, the dip, peak */
-                TEST_ASSERT_EQUAL(3, n);
-                TEST_ASSERT_UINT8_WITHIN(1, 195, e[1].level);
-                TEST_ASSERT_EQUAL(211, e[0].level);
-                TEST_ASSERT_EQUAL(plateau[a] ? 211 : 210, e[2].level); /* in the plateau: at the peak level */
+            if (bounce) { /* the floor, peak, the dip, peak */
+                TEST_ASSERT_EQUAL(4, n);
+                TEST_ASSERT_EQUAL(160, e[0].level);
+                TEST_ASSERT_UINT8_WITHIN(1, 195, e[2].level);
+                TEST_ASSERT_EQUAL(211, e[1].level);
+                TEST_ASSERT_EQUAL(plateau[a] ? 211 : 210, e[3].level); /* in the plateau: at the peak level */
             }
         }
     }
@@ -558,9 +562,11 @@ static void test_lap_history_held(void) {
     for (int k = 0; k < 80; k++, t += 5) lap_feed(&s, t, k < 40 ? 211 : 195, 5000); /* hump, then a dip */
     for (int k = 0; k < 40; k++, t += 5) lap_feed(&s, t, 210, 5000);                 /* next hump: the dip ends */
     TEST_ASSERT_TRUE(s.crossing);
-    TEST_ASSERT_TRUE(s.hist.n >= 2);
+    TEST_ASSERT_TRUE(s.hist.n >= 3);
     bool peak;
     lap_extremum_t e;
+    TEST_ASSERT_TRUE(lap_pop_extremum(&s, &peak, &e)); /* the floor before the crossing */
+    TEST_ASSERT_FALSE(peak);
     TEST_ASSERT_FALSE(lap_pop_extremum(&s, &peak, &e));
     for (int k = 0; k < 80; k++, t += 5) lap_feed(&s, t, 160, 5000);
     TEST_ASSERT_FALSE(s.crossing);
@@ -666,6 +672,122 @@ static void test_lap_history_close_thresholds(void) {
     TEST_ASSERT_EQUAL(2, marshal_passes(e, n, 190, 189, pass2, 3));
     TEST_ASSERT_UINT32_WITHIN(1, 2 * live[0], pass2[0]);
     TEST_ASSERT_UINT32_WITHIN(1, 2 * live[1], pass2[1]);
+}
+
+/* A quiet floor ends no nadir: with nothing queued, the nadir in progress
+ * is sent every LAP_OPEN_REPORT_MS, each from where the last one ended. */
+static void test_lap_history_open_nadir(void) {
+    lap_seat_t s;
+    lap_init(&s, 190, 180);
+    uint32_t t = feed_pass(&s, 1000, -1);
+    lap_extremum_t e[LAP_HISTORY];
+    unsigned n = pop_all(&s, e, LAP_HISTORY); /* the floor before, the pass */
+    TEST_ASSERT_EQUAL(2, n);
+    bool peak;
+    lap_extremum_t x;
+    TEST_ASSERT_FALSE(lap_pop_extremum(&s, &peak, &x)); /* the floor after: under LAP_OPEN_REPORT_MS */
+    uint32_t end = 0;
+    unsigned sent = 0;
+    for (int k = 0; k < 700; k++, t += 5) { /* 3.5 s of floor */
+        lap_feed(&s, t, 160, 5000);
+        if (lap_pop_extremum(&s, &peak, &x)) {
+            TEST_ASSERT_FALSE(peak);
+            TEST_ASSERT_EQUAL(160, x.level);
+            TEST_ASSERT_TRUE(x.flags & LAP_EXT_KEY); /* the nadir after the pass */
+            if (sent) TEST_ASSERT_EQUAL(end, x.first_ms);
+            end = x.first_ms + x.duration_ms;
+            sent++;
+        }
+    }
+    TEST_ASSERT_TRUE(sent >= 3);
+    t = feed_pass(&s, t, -1); /* the next crossing ends the nadir: the rest of it, then the pass */
+    n = pop_all(&s, e, LAP_HISTORY);
+    TEST_ASSERT_EQUAL(2, n);
+    TEST_ASSERT_FALSE(e[0].flags & LAP_EXT_PEAK);
+    TEST_ASSERT_EQUAL(end, e[0].first_ms);
+    TEST_ASSERT_TRUE(e[1].flags & LAP_EXT_PEAK);
+}
+
+/* A floor that rose 1 dB or more is a peak in progress: with nothing queued
+ * it is sent every LAP_OPEN_REPORT_MS too, each from where the last one
+ * ended, and the recompute still finds both passes at their live times. */
+static void test_lap_history_open_peak(void) {
+    lap_seat_t s;
+    lap_init(&s, 190, 180);
+    uint32_t t = feed_pass(&s, 1000, -1);
+    uint32_t live[2] = {s.pass_ms};
+    lap_extremum_t all[64];
+    unsigned n = pop_all(&s, all, 64); /* the floor before, the pass */
+    TEST_ASSERT_EQUAL(2, n);
+    uint32_t end = 0;
+    unsigned peaks = 0;
+    for (int k = 0; k < 700; k++, t += 5) { /* 3.5 s, 5 codes above the floor */
+        lap_feed(&s, t, 165, 5000);
+        bool peak;
+        if (!lap_pop_extremum(&s, &peak, &all[n])) continue;
+        lap_extremum_t *x = &all[n++];
+        if (!peak) { /* the nadir after the pass, ended by the rise */
+            TEST_ASSERT_EQUAL(160, x->level);
+            TEST_ASSERT_TRUE(x->flags & LAP_EXT_KEY);
+            continue;
+        }
+        TEST_ASSERT_EQUAL(165, x->level);
+        if (peaks) TEST_ASSERT_EQUAL(end, x->first_ms);
+        end = x->first_ms + x->duration_ms;
+        peaks++;
+    }
+    TEST_ASSERT_TRUE(peaks >= 3);
+    feed_pass(&s, t, -1); /* the floor falls back: the rest of the peak, a nadir, then the pass */
+    live[1] = s.pass_ms;
+    unsigned m = pop_all(&s, &all[n], 64 - n);
+    TEST_ASSERT_TRUE(m >= 3);
+    TEST_ASSERT_TRUE(all[n].flags & LAP_EXT_PEAK);
+    TEST_ASSERT_EQUAL(end, all[n].first_ms);
+    n += m;
+    uint32_t pass2[2];
+    TEST_ASSERT_EQUAL(2, marshal_passes(all, n, 190, 180, pass2, 2));
+    TEST_ASSERT_UINT32_WITHIN(1, 2 * live[0], pass2[0]);
+    TEST_ASSERT_UINT32_WITHIN(1, 2 * live[1], pass2[1]);
+}
+
+/* A crossing past LAP_HOLD_MS on a steady level: once the hold ends, its
+ * peak in progress is sent every LAP_OPEN_REPORT_MS, so the graph doesn't
+ * stall there either. A top that drops 2 codes (inside the hysteresis) is
+ * sent at its new level, not as the old peak, so the recompute times the
+ * pass on the peak level's first to last update (no top is set after the
+ * hold). */
+static void test_lap_history_open_crossing(void) {
+    lap_seat_t s;
+    lap_init(&s, 190, 180);
+    uint32_t t = 1000, start = 0, end = 0;
+    lap_extremum_t all[64];
+    unsigned n = 0, peaks = 0;
+    bool peak;
+    for (int k = 0; k < 400; k++, t += 5) lap_feed(&s, t, 160, 5000);
+    for (int k = 0; k < 2000; k++, t += 5) { /* 8 s at 200, then 2 s at 198 */
+        lap_feed(&s, t, k < 1600 ? 200 : 198, 5000);
+        if (s.crossing && !start) start = s.level_ms;
+        if (!lap_pop_extremum(&s, &peak, &all[n])) continue;
+        lap_extremum_t *x = &all[n++];
+        if (!peak) continue; /* the floor before it */
+        TEST_ASSERT_TRUE(s.crossing);
+        TEST_ASSERT_TRUE(s.level_ms - start >= LAP_HOLD_MS);
+        TEST_ASSERT_TRUE(x->level == 200 || x->level == 198);
+        if (peaks) TEST_ASSERT_TRUE(x->first_ms >= end && x->first_ms <= end + 5); /* from the last one's end, or the next update */
+        else TEST_ASSERT_EQUAL(start, x->first_ms);
+        end = x->first_ms + x->duration_ms;
+        peaks++;
+    }
+    TEST_ASSERT_TRUE(peaks >= 5); /* at the end of the hold, then every second */
+    for (int k = 0; k < 80; k++, t += 5) lap_feed(&s, t, 160, 5000);
+    TEST_ASSERT_FALSE(s.crossing);
+    TEST_ASSERT_EQUAL(1, s.lap);
+    n += pop_all(&s, &all[n], 64 - n);
+    for (unsigned j = 0; j < n; j++) /* nothing claims 200 after the last update at 200 */
+        if (all[j].level == 200) TEST_ASSERT_TRUE(all[j].first_ms + all[j].duration_ms <= s.cur_last_ms);
+    uint32_t pass2[1];
+    TEST_ASSERT_EQUAL(1, marshal_passes(all, n, 190, 180, pass2, 1));
+    TEST_ASSERT_UINT32_WITHIN(1, s.cur_first_ms + s.cur_last_ms, pass2[0]);
 }
 
 /* A frequency change keeps the lap count and thresholds and refills the
@@ -853,6 +975,9 @@ int main(void) {
     RUN_TEST(test_lap_history_long_crossing);
     RUN_TEST(test_lap_history_overflow);
     RUN_TEST(test_lap_history_close_thresholds);
+    RUN_TEST(test_lap_history_open_nadir);
+    RUN_TEST(test_lap_history_open_peak);
+    RUN_TEST(test_lap_history_open_crossing);
     RUN_TEST(test_lap_reset_and_force);
     RUN_TEST(test_lap_take_crossing);
     RUN_TEST(test_plan_default_raceband);

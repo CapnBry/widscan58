@@ -115,6 +115,17 @@ nadir. `lap.c` makes the history give our pass time:
   history during a crossing too. Before 2026-12-05 the hold had no limit, and
   such a crossing sent nothing, so the server's saved graph was empty until
   the level dropped below ExitAt.
+- The history after a reset starts with a nadir (a peak if the first
+  level is at EnterAt), so the floor before the first crossing is sent.
+- A steady level ends no peak or nadir (no 1 dB reversal). With nothing
+  queued, the peak or nadir in progress is sent once it has lasted 1 s
+  (`LAP_OPEN_REPORT_MS`), unless a crossing holds it, and the next one starts
+  at the latest level: the floor between passes and after the last one, and
+  a crossing past the hold, reach the server about once a second, each entry
+  at a level the signal had. Before 2026-12-07 a quiet floor sent nothing
+  until it moved 1 dB or the next crossing started, and a host-timeout reset
+  then lost it: the marshal page merged the passes on either side
+  ([claude-log.md](claude-log.md), issue #1).
 - One queue of 16 alternating entries. When full it merges away its
   shallowest wiggle: an entry with its lesser neighbour (around a nadir the
   lower peak, around a peak the higher nadir; equal ones merge spans), never

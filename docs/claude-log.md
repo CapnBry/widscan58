@@ -1025,3 +1025,57 @@ before, sent from 2 s on after.
   the level at ~45, so every other update started and ended a crossing: 27
   live passes, one per poll (~112 ms apart), all under the server's minimum
   lap. RotorHazard's nodes have the same start/end rule.
+
+**Issue #1: nadirs between passes held or lost (2026-12-07).** The report:
+a nadir on a quiet floor is queued only by a 4-code rise or the next
+crossing, and `lap_reset` (`dir = +1`) drops the floor before the first
+crossing; a host-timeout reset also discards the queue. All confirmed, but
+it needs a quiet floor:
+- Saved races 3 and 4 (drone flying, R1, 120/100): 21–97 history points
+  between every pair of passes, nearly all below ExitAt, at most 2.8 s
+  apart, and 47–59 after the last pass. The seats with no VTX went 15–39 s
+  without an entry, so a quiet floor does stall the history.
+- Board test (RotorHazard 4.5.0's interface code on rotorhaz.lan, seat 1 on
+  R1, 55/45, passes made by `GAIN MANUAL` 45 → 60 for 1 s on the noise
+  floor; script kept out of the repo). 0.9.1-dirty (df87d5f's lap.c): no
+  entry during 10 s of floor after P1, the nadir arrived when P2 started;
+  P2's nadir was lost to an 8 s host silence (reset); no floor before the
+  first pass after each reset; the history ended at a peak. The marshal rule
+  found 2 laps for 3 live: P2 and P3 merged into one lap timed between them.
+- The issue's patch (leading nadir after a reset; with nothing queued, the
+  nadir in progress outside a crossing is sent once 1 s old): host tests
+  pass (27). On the board, same scenario plus a 70 s floor and P4: entries
+  about once a second on every floor, a nadir below ExitAt within ~1–2 s
+  after each pass and after the reconnect, no wrapped or future times, and
+  the marshal rule matched all 4 live laps (within 1 ms).
+- Left open by the patch: a floor that rose 4 codes above its nadir is a
+  peak in progress (`dir > 0`), which is still not sent until it falls back
+  (gaps of 6–7.5 s seen), and a steady peak over 65 s can still wrap its age.
+  Neither affects the marshal rule (the nadir before it is sent). A
+  host-timeout reset still discards the last ~1 s of queue, and the scan
+  stops during an outage (passes missed).
+- Race 7 (saved as the database's race 5) flown with the patch (R1, 120/70, 88 s, saved),
+  recalculated with RotorHazard 4.5.0's unmodified `marshal.js` in node:
+  7 of 8 live laps at +0.0 or +0.5 ms; the 8th peaked at 120 = EnterAt (no
+  marshal lap, the known `>`). History 5.3 points/s (races 3–4: 4.6–4.8),
+  in order, longest gap 3.1 s (a rising edge). The seats with no VTX still
+  went 6–37 s without a point: their floor mostly sits in a peak in progress
+  after a 1 dB rise, which the patch doesn't send. The nadir after a pass
+  and after a reset are what the marshal rule needs, and those it sends.
+- Extended (built): with nothing queued, the peak or nadir in progress is
+  sent once 1 s old in either direction, also in a crossing past the 5 s
+  hold (`pop_open`), and the next one then starts at the latest level. The
+  patch's "goes on from the latest update" kept the old extreme's level, so a
+  later entry could claim a level the signal no longer had (a long crossing's
+  top 2 codes down still sent as the top: the new
+  `test_lap_history_open_crossing` fails that way). Host tests 29/29, with
+  `test_lap_history_open_peak` (a floor 5 codes up, then steady).
+- Board, same scenario with the floor stepped up 2 gain steps (~7 codes)
+  1.5 s after each pass and the reconnect, and a last 8 s pass: every floor
+  sent within 1.0–2.9 s (the restart at the latest level lets 1-code jitter
+  restart the 1 s wait); the normal passes' marshal laps within 1 ms of
+  live. The 8 s pass: entries every second after the hold; marshal lap
+  44.201 s against live 46.541 s, because its top touched 67 for 13 ms in
+  a 65–66 crossing and past the hold no top is set (the marshal rule times
+  the exact peak, the live pass the plateau). The same without the
+  extension; real passes stay under the hold.

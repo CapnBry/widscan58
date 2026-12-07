@@ -43,7 +43,18 @@
  * - A full queue merges away its shallowest wiggle (a peak or nadir with
  *   its lesser neighbour) instead of dropping its oldest entry, so the
  *   highest peaks and lowest nadirs stay; a crossing's top and the nadir
- *   after it are never merged away. */
+ *   after it are never merged away.
+ * - The history starts with a nadir (a peak if the first level is at
+ *   enter_at), so the level before the first crossing after a reset is
+ *   sent, ended by that crossing.
+ * - A quiet level ends no peak or nadir (no reversal of LAP_HYSTERESIS), so
+ *   with nothing queued, the peak or nadir in progress is sent as it stands
+ *   once it has lasted LAP_OPEN_REPORT_MS, and the next one starts at the
+ *   latest level (a level the signal had, not the old extreme): the floor
+ *   between passes and after the last one (a nadir, or a peak after a rise
+ *   of 1 dB or more), and a crossing past LAP_HOLD_MS. Only a crossing that
+ *   holds its entries keeps them back. The server's graph never stalls on a
+ *   steady level, and no entry is older than the 16-bit times can carry. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -51,6 +62,7 @@
 #define LAP_HISTORY 16     /* queued peaks and nadirs; merged when full */
 #define LAP_HYSTERESIS 4   /* level codes (1 dB) a reversal must exceed to end a peak or nadir */
 #define LAP_HOLD_MS 5000   /* longest a crossing holds its peaks and nadirs back from the server */
+#define LAP_OPEN_REPORT_MS 1000 /* a peak or nadir in progress is sent after this long when nothing is queued */
 #define LAP_WINDOW_MS 255  /* median window */
 #define LAP_MAX_SAMPLES 255 /* window cap: one byte per histogram bin */
 #define LAP_TS_EVERY 8     /* updates per stored timestamp */
@@ -143,5 +155,6 @@ void lap_end_crossing(lap_seat_t *s);
  * starts during the call counts for this call or the next. */
 bool lap_take_crossing(lap_seat_t *s);
 /* The oldest peak or nadir ready to send (not held by a crossing in
- * progress); false if none. */
+ * progress), else the one in progress once it has lasted
+ * LAP_OPEN_REPORT_MS (unless a crossing holds it); false if none. */
 bool lap_pop_extremum(lap_seat_t *s, bool *is_peak, lap_extremum_t *out);

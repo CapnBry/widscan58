@@ -1111,3 +1111,20 @@ complete updates/s) at the same rotation rate and link load; `SPEC 1` and
 smaller FFTs hit the display's UI (before this change) or the 921600-baud
 link (FFT 256: drops). On the single-C5 RaceFPV board the scanner and UI
 share one core: SPEC 1 cut its rotations from 27.7 to 18.9/s.
+
+**Display: power meter mode's update cost (2026-12-14).** CYD with a C5
+(R1–R8, the power meter scan): the C5 sends 255 METRICS frames/s, 31.8
+readings per channel per second (3.89 ms hops), ~16 in the 0.5 s average;
+the screen updates 4 times a second by design (`POWER_PERIOD_MS`). Measured
+with all 8 values changing (no VTX at hand: a measuring build showed the
+noise as a reading): ~61 ms per update. `power_read` 13.1 ms (~256 `pow`
+in double, software on the ESP32), `lv_obj_align_to` for the unit after a
+changed value 12.7 ms (it updates the screen's layout, ~1.6 ms each),
+formatting and texts ~5.5 ms, LVGL's redraw ~29 ms. With `power_read` in
+single precision (1.35 ms) and the unit right-aligned instead (under the
+dBm), the layout moved into the refresh (~11 ms: the labels size
+themselves to their text), ~45–48 ms in all. Fixed-size labels removed it
+(0.01 ms) but redrew more: a 28 pt label's ext draw size (7 px) reached the
+name row and the merged area redrew the names. Without it: ~33.5 ms (5.3
+`power_update`, ~28 redraw: ~0.5 ms per label of text, 2.2 the cards, the
+rest LVGL and the SPI flush).

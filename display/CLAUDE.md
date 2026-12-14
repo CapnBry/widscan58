@@ -339,7 +339,13 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   may invalidate them but their own text, so the graph stops above them,
   their ext draw size is 0 (the label class adds 3 px) and the waterfall
   invalidates its exact rows (`lv_obj_invalidate` adds the ext draw
-  size). LVGL
+  size). Power meter mode (4 updates/s, `POWER_PERIOD_MS`; the C5 sends
+  ~32 readings per channel per second, ~16 in the 0.5 s average): ~33 ms per
+  update with all 8 values changing, from ~61 (2026-12-14): `power_read` in
+  single precision (double is software on the ESP32: 13 → 1.4 ms), the
+  cards' labels fixed-size (a label sized to its text makes LVGL lay out the
+  screen, ~11 ms; `lv_obj_align_to` did the same) and without the extra
+  draw margin, which merged the value's redraw with the name row. LVGL
   redraws an object on every style or flag call, changed or not: set those
   only when the value differs (`power_update`), and set an object's fixed
   look when it shows, not on the first update: hidden cards skipped once

@@ -462,6 +462,25 @@ static power_card_t pcard[MAX_CH];
 static lv_obj_t *power_notice;
 static uint32_t power_t;
 
+/* A label with no extra draw margin (the label class adds font height / 4
+ * for overhanging glyphs): the 28 pt value's would reach into the name row,
+ * and the merged redraw area redrew the names on every update. */
+static void no_ext(lv_event_t *e) {
+    *(lv_coord_t *)lv_event_get_param(e) = 0;
+}
+
+/* A fixed-size label: new text changes no size, so LVGL lays nothing out
+ * (a label sized to its text cost ~11 ms of layout per update with 8 cards
+ * changing). */
+static lv_obj_t *power_label(lv_obj_t *card, const lv_font_t *font, lv_color_t color, int w, lv_text_align_t align) {
+    lv_obj_t *l = ui_label(card, font, color, "");
+    lv_obj_set_size(l, w, lv_font_get_line_height(font));
+    lv_obj_set_style_text_align(l, align, 0);
+    lv_obj_add_event_cb(l, no_ext, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
+    lv_obj_refresh_ext_draw_size(l);
+    return l;
+}
+
 static void power_create(lv_obj_t *s) {
     for (int j = 0; j < MAX_CH; j++) {
         power_card_t *c = &pcard[j];
@@ -479,13 +498,19 @@ static void power_create(lv_obj_t *s) {
         lv_obj_set_size(c->stripe, 4, 57);
         c->name = ui_label(c->card, &lv_font_montserrat_14, TH_INK, "");
         lv_obj_set_pos(c->name, 10, 3);
-        c->dbm = ui_label(c->card, &lv_font_montserrat_12, TH_INK2, "");
+        lv_obj_add_event_cb(c->name, no_ext, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
+        lv_obj_refresh_ext_draw_size(c->name);
+        /* Right column, right edges in line: dBm, the note, the unit (its
+         * bottom 4 px above the value's). */
+        int unit_y = 22 + lv_font_get_line_height(&lv_font_montserrat_28) - 4 - lv_font_get_line_height(&lv_font_montserrat_14);
+        c->dbm = power_label(c->card, &lv_font_montserrat_12, TH_INK2, 64, LV_TEXT_ALIGN_RIGHT);
         lv_obj_align(c->dbm, LV_ALIGN_TOP_RIGHT, -6, 4);
-        c->value = ui_label(c->card, &lv_font_montserrat_28, TH_INK, "");
+        c->value = power_label(c->card, &lv_font_montserrat_28, TH_INK, 96, LV_TEXT_ALIGN_LEFT);
         lv_obj_set_pos(c->value, 10, 22);
-        c->unit = ui_label(c->card, &lv_font_montserrat_14, TH_INK2, "");
-        c->note = ui_label(c->card, &lv_font_montserrat_10, TH_SERIOUS, "");
-        lv_obj_align(c->note, LV_ALIGN_BOTTOM_RIGHT, -6, -3);
+        c->unit = power_label(c->card, &lv_font_montserrat_14, TH_INK2, 36, LV_TEXT_ALIGN_RIGHT);
+        lv_obj_align(c->unit, LV_ALIGN_TOP_RIGHT, -6, unit_y);
+        c->note = power_label(c->card, &lv_font_montserrat_10, TH_SERIOUS, 64, LV_TEXT_ALIGN_RIGHT);
+        lv_obj_align(c->note, LV_ALIGN_TOP_RIGHT, -6, unit_y - lv_font_get_line_height(&lv_font_montserrat_10));
         lv_obj_add_flag(c->card, LV_OBJ_FLAG_HIDDEN);
     }
     power_notice = ui_label(s, &lv_font_montserrat_14, TH_INK2, "");
@@ -550,14 +575,12 @@ static void power_update(uint32_t t) {
         }
         if (r.kind != PWR_NONE && !r.calibrated && !*flag) flag = "uncalibrated";
         if (stale) flag = "stale";
-        bool moved = strcmp(lv_label_get_text(c->value), val) != 0;
         ui_set_text(c->value, val);
         if (red != c->red) {
             c->red = red;
             lv_obj_set_style_text_color(c->value, red ? TH_CRITICAL : TH_INK, 0);
         }
         ui_set_text(c->unit, unit);
-        if (moved || replan) lv_obj_align_to(c->unit, c->value, LV_ALIGN_OUT_RIGHT_BOTTOM, 4, -4);
         ui_set_text(c->dbm, dbm);
         ui_set_text(c->note, flag);
     }

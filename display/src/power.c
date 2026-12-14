@@ -43,7 +43,8 @@ void power_read(const chan_t *ch, const char *profile, int mhz, float atten_db, 
     float off;
     if (!ch->have || !ch->count || !power_offset(profile, mhz, &off, &out->calibrated)) return;
     /* Mean power over the smoothing time, leaving out clipped captures. */
-    double sum_s = 0, sum_n = 0;
+    /* Single precision: the FPU's; double is software on the ESP32. */
+    float sum_s = 0, sum_n = 0;
     int n = 0, clipped = 0, all = 0;
     for (int k = 0; k < ch->count; k++) {
         const power_sample_t *s = &ch->ring[(ch->head - 1 - k + POWER_RING) % POWER_RING];
@@ -53,30 +54,30 @@ void power_read(const chan_t *ch, const char *profile, int mhz, float atten_db, 
             clipped++;
             continue;
         }
-        sum_s += pow(10, s->rssi_cdb / 1000.0);
-        sum_n += pow(10, s->floor_cdb / 1000.0);
+        sum_s += powf(10, s->rssi_cdb / 1000.0f);
+        sum_n += powf(10, s->floor_cdb / 1000.0f);
         n++;
     }
     if (all && clipped * 2 > all) {
         out->kind = PWR_OVER;
         return;
     }
-    double rssi, noise;
+    float rssi, noise;
     if (n) {
-        rssi = 10 * log10(sum_s / n);
-        noise = 10 * log10(sum_n / n);
+        rssi = 10 * log10f(sum_s / n);
+        noise = 10 * log10f(sum_n / n);
     } else { /* nothing in the window: the newest */
-        rssi = ch->rssi_cdb / 100.0;
-        noise = ch->floor_cdb / 100.0;
+        rssi = ch->rssi_cdb / 100.0f;
+        noise = ch->floor_cdb / 100.0f;
     }
     /* Signal without the window's noise; nothing within 3 dB of it. */
-    double p = pow(10, rssi / 10) - pow(10, noise / 10);
+    float p = powf(10, rssi / 10) - powf(10, noise / 10);
     if (p <= 0 || rssi - noise < 3) {
         out->kind = PWR_NO_SIGNAL;
         return;
     }
     out->kind = PWR_OK;
-    out->input_dbm = (float)(10 * log10(p)) + off;
+    out->input_dbm = 10 * log10f(p) + off;
     out->vtx_dbm = out->input_dbm + atten_db;
     out->over_range = out->input_dbm > INPUT_MAX_DBM;
 }

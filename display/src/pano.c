@@ -17,9 +17,15 @@
  *  - Both objects write pixels straight into LVGL's draw buffer (LVGL 8's
  *    software renderer is synchronous) and claim to cover their area, so
  *    LVGL draws nothing under them.
- *  - The average (the web UI's blue line) is an exponential average of
- *    each column's power, 0.05 per spectrum as web/src/model/store.ts,
- *    drawn over the trace with its own line span, diffed the same way.
+ *  - The average line (blue; the web UI's is an exponential average) is a
+ *    peak that falls: a column's new value above it sets it, otherwise it
+ *    drops 0.5 dB (one level code) each time the column is recomputed. It
+ *    shows that a strong signal was there for a while after it is gone,
+ *    with no float maths (a code's row is a table look-up). Drawn over the
+ *    trace with its own line span, diffed the same way.
+ *  - The graph ends at the top of the highest value tag; the tags sit on
+ *    the screen's background below it, square-cornered, with no extra
+ *    draw margin, so the graph's updates never redraw them.
  *  - The waterfall is a ring of colour indices, redrawn whole (320x50 on
  *    the CYD, ~5 ms) once per rotation of the LOs. */
 #include "pano.h"
@@ -58,7 +64,6 @@
 #endif
 #define VALUE_PERIOD_MS 250
 #define EDGE_HZ 16000000 /* panorama margin beyond the outermost channels */
-#define AVG_W 0.05f      /* average weight per spectrum, as the web UI */
 
 static lv_obj_t *pano_obj, *wf_obj, *notice;
 static lv_obj_t *lab_name[MAX_CH], *lab_val[MAX_CH];
@@ -68,7 +73,7 @@ static bool val_wide;
 static int16_t col_y[W];          /* trace top, -1: no data */
 static int16_t col_lo[W], col_hi[W]; /* line rows, -1: none */
 static uint8_t col_code[W];
-static float col_avg[W];             /* average power (linear), NAN: none */
+static uint8_t col_pk[W];            /* average: falling peak, level code; 0: none */
 static int16_t col_ay[W];            /* average's y, -1: none */
 static int16_t col_alo[W], col_ahi[W]; /* average's line rows, -1: none */
 static lv_color_t c_bg[W], c_bgg[W], c_fill[W], c_fillg[W], c_line, c_avg;
@@ -77,6 +82,9 @@ static int16_t code_y[256];
 
 /* Layout: which segment and bins feed each column. */
 static int8_t col_seg[W];
+static int16_t seg_x0[MAX_SEG], seg_x1[MAX_SEG]; /* each segment's columns */
+static bool full_pass = true;                    /* every column, after a layout */
+static int pano_h = PANO_H;                      /* the graph's height, to the top of the value tags */
 static uint16_t col_k0[W], col_k1[W];
 static uint32_t seg_ver[MAX_SEG];
 static uint32_t layout_key;
@@ -173,6 +181,8 @@ static void layout(void) {
     }
     f0_hz = lo;
     f1_hz = hi;
+    for (int k = 0; k < MAX_SEG; k++) seg_x0[k] = W, seg_x1[k] = -1;
+    full_pass = true;
     /* Each column from the segment whose LO is nearest (the analog filter
      * rolls off at the segment edges); the max of the bins it spans (the
      * firmware's display bins are max-detected too). */
@@ -190,6 +200,8 @@ static void layout(void) {
         }
         col_seg[x] = best;
         if (best < 0) continue;
+        if (x < seg_x0[best]) seg_x0[best] = x;
+        if (x > seg_x1[best]) seg_x1[best] = x;
         const segment_t *g = &M.seg[best];
         int64_t start = (int64_t)g->lo_khz * 1000 + g->start_off_hz;
         int k0 = (int)((fa - start + g->bin_hz / 2) / (int64_t)g->bin_hz);
@@ -242,6 +254,7 @@ static void layout(void) {
     val_wide = min_gap >= VAL_W_WIDE + 2;
     int vw = val_wide ? VAL_W_WIDE : VAL_W;
     bool stagger = min_gap < vw + 1;
+    int top = PANO_H; /* the highest value tag's top */
     for (int k = 0; k < nvis; k++) {
         int j = order[k], row = stagger ? k & 1 : 0;
         lv_obj_t *n = lab_name[j], *v = lab_val[j];
@@ -253,13 +266,17 @@ static void layout(void) {
         nx = nx < 0 ? 0 : nx > W - NAME_W ? W - NAME_W : nx;
         vx = vx < 0 ? 0 : vx > W - vw ? W - vw : vx;
         lv_obj_set_pos(n, nx, 1 + row * LABEL_H);
-        lv_obj_set_pos(v, vx, PANO_H - LABEL_H - 1 - row * LABEL_H);
+        int vy = PANO_H - LABEL_H - 1 - row * LABEL_H;
+        lv_obj_set_pos(v, vx, vy);
+        if (vy < top) top = vy;
         lv_obj_set_style_bg_color(n, th_series(j), 0);
         lv_obj_set_style_bg_color(v, lv_color_mix(th_series(j), lv_color_black(), 150), 0);
         lv_label_set_text(v, "--");
     }
     value_t = 0;
-    for (int x = 0; x < W; x++) col_avg[x] = NAN, col_ay[x] = -1;
+    for (int x = 0; x < W; x++) col_pk[x] = 0, col_ay[x] = -1;
+    pano_h = top;
+    lv_obj_set_height(pano_obj, pano_h);
     lv_obj_invalidate(pano_obj);
     for (int s = 0; s < MAX_SEG; s++) seg_ver[s] = M.seg[s].ver - 1; /* recompute every column */
     pano_stats.layouts++;
@@ -309,6 +326,8 @@ static rect_t join(const rect_t *a, const rect_t *b) {
 }
 
 static void invalidate(rect_t r) {
+    if (r.y1 >= pano_h) return; /* below the graph: the value tags' strip */
+    if (r.y2 >= pano_h) r.y2 = pano_h - 1;
     /* Nothing to send under the mode overlay: it covers what is there. */
     if (overlay_on && r.x1 >= overlay.x1 && r.x2 <= overlay.x2 && r.y1 <= overlay.y2 && r.y2 >= overlay.y1) {
         if (r.y1 < overlay.y1) invalidate((rect_t){r.x1, r.y1, r.x2, overlay.y1 - 1});
@@ -368,7 +387,10 @@ static void wf_row(void) {
         int v = (int)lroundf((db - lo) / 45 * 255);
         row[x] = v < 0 ? 0 : v > 255 ? 255 : v;
     }
-    lv_obj_invalidate(wf_obj);
+    /* Exactly its rows: lv_obj_invalidate adds the ext draw size, which
+     * reaches into the value tags above. */
+    lv_area_t a = wf_obj->coords;
+    _lv_inv_area(lv_obj_get_disp(wf_obj), &a);
     pano_stats.wf_rows++;
 }
 
@@ -381,6 +403,29 @@ static void values(uint32_t t) {
         else snprintf(s, sizeof(s), val_wide ? "%.1f" : "%.0f", c->ema_cdb / 100.0f);
         if (strcmp(lv_label_get_text(lab_val[j]), s)) lv_label_set_text(lab_val[j], s);
     }
+}
+
+/* One column from its segment's spectrum: the trace and the falling peak.
+ * True if either moved. */
+static bool column(int x) {
+    int s = col_seg[x];
+    int y = -1, ay = -1;
+    if (s >= 0 && M.seg[s].used) {
+        const uint8_t *c = M.seg[s].codes;
+        uint8_t m = 0;
+        for (int k = col_k0[x]; k <= col_k1[x]; k++) m = c[k] > m ? c[k] : m;
+        col_code[x] = m;
+        y = code_y[m];
+        uint8_t pk = col_pk[x];
+        pk = m >= pk ? m : pk - 1;
+        col_pk[x] = pk;
+        ay = code_y[pk];
+    } else {
+        col_pk[x] = 0;
+    }
+    bool moved = y != col_y[x] || ay != col_ay[x];
+    col_y[x] = y, col_ay[x] = ay;
+    return moved;
 }
 
 void pano_update(void) {
@@ -401,39 +446,35 @@ void pano_update(void) {
         layout_key = key;
         layout();
     }
-    /* New trace values for the segments with a new spectrum; the average
-     * takes every spectrum, also those this loop missed. */
-    float aw[MAX_SEG];
-    for (int s = 0; s < MAX_SEG; s++) {
-        uint32_t dv = M.seg[s].ver - seg_ver[s];
-        aw[s] = dv >= 64 ? 1.0f : 1.0f - powf(1.0f - AVG_W, (float)dv);
-    }
+    /* New trace values for the segments with a new spectrum: only their
+     * columns (every column after a layout). */
     bool changed = false;
-    for (int x = 0; x < W; x++) {
-        int s = col_seg[x];
-        int y = -1, ay = -1;
-        if (s >= 0 && M.seg[s].used) {
-            if (M.seg[s].ver == seg_ver[s]) continue;
-            const uint8_t *c = M.seg[s].codes;
-            uint8_t m = 0;
-            for (int k = col_k0[x]; k <= col_k1[x]; k++) m = c[k] > m ? c[k] : m;
-            col_code[x] = m;
-            y = code_y[m];
-            float pw = powf(10.0f, (m / 2.0f - 127.5f) / 10);
-            col_avg[x] = isnan(col_avg[x]) ? pw : col_avg[x] + aw[s] * (pw - col_avg[x]);
-            ay = db_y(10 * log10f(col_avg[x]));
-        } else {
-            col_avg[x] = NAN;
+    int dx0 = W, dx1 = -1; /* the columns recomputed */
+    if (full_pass) {
+        for (int x = 0; x < W; x++) {
+            int s = col_seg[x];
+            if (s >= 0 && M.seg[s].used && M.seg[s].ver == seg_ver[s]) continue;
+            changed |= column(x);
         }
-        if (y != col_y[x]) col_y[x] = y, changed = true;
-        if (ay != col_ay[x]) col_ay[x] = ay, changed = true;
+        dx0 = 0, dx1 = W - 1;
+        full_pass = false;
+    } else {
+        for (int s = 0; s < MAX_SEG; s++) {
+            if (!M.seg[s].used || M.seg[s].ver == seg_ver[s] || seg_x0[s] > seg_x1[s]) continue;
+            for (int x = seg_x0[s]; x <= seg_x1[s]; x++)
+                if (col_seg[x] == s) changed |= column(x);
+            if (seg_x0[s] < dx0) dx0 = seg_x0[s];
+            if (seg_x1[s] > dx1) dx1 = seg_x1[s];
+        }
     }
     for (int s = 0; s < MAX_SEG; s++) seg_ver[s] = M.seg[s].ver;
     if (changed) {
         /* Line spans, diffed against what is on the screen. */
         rect_t rs[W];
         int n = 0;
-        for (int x = 0; x < W; x++) {
+        /* A column's span depends on its neighbours: one more each side. */
+        int x0 = dx0 > 0 ? dx0 - 1 : 0, x1 = dx1 < W - 1 ? dx1 + 1 : W - 1;
+        for (int x = x0; x <= x1; x++) {
             int lo, hi, alo, ahi;
             span(col_y, x, &lo, &hi);
             span(col_ay, x, &alo, &ahi);
@@ -500,6 +541,10 @@ static lv_obj_t *plain(lv_obj_t *parent, int y, int h) {
     return o;
 }
 
+static void no_ext(lv_event_t *e) {
+    *(lv_coord_t *)lv_event_get_param(e) = 0;
+}
+
 static lv_obj_t *tag(lv_obj_t *parent) {
     lv_obj_t *l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, &TAG_FONT, 0);
@@ -521,7 +566,7 @@ void pano_create(lv_obj_t *scr) {
     th_seq_lut(wf_lut);
     for (int x = 0; x < W; x++) {
         col_y[x] = col_lo[x] = col_hi[x] = col_ay[x] = col_alo[x] = col_ahi[x] = -1;
-        col_avg[x] = NAN;
+        col_pk[x] = 0;
         col_seg[x] = -1;
         c_bg[x] = c_bgg[x] = c_fill[x] = c_fillg[x] = TH_SURFACE;
     }
@@ -535,7 +580,15 @@ void pano_create(lv_obj_t *scr) {
         lv_label_set_text_fmt(l, "%d", db);
         lv_obj_set_pos(l, 2, db_y(db) - lv_font_get_line_height(&SCALE_FONT)); /* just above its grid line */
     }
-    for (int j = 0; j < MAX_CH; j++) lab_name[j] = tag(scr), lab_val[j] = tag(scr);
+    for (int j = 0; j < MAX_CH; j++) {
+        lab_name[j] = tag(scr), lab_val[j] = tag(scr);
+        /* Value tags: square, and no extra draw margin (the label class adds
+         * font height / 4 for overhanging glyphs), so the graph's rows above
+         * never redraw them. */
+        lv_obj_set_style_radius(lab_val[j], 0, 0);
+        lv_obj_add_event_cb(lab_val[j], no_ext, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
+        lv_obj_refresh_ext_draw_size(lab_val[j]);
+    }
     notice = lv_label_create(scr);
     lv_obj_set_style_text_color(notice, TH_INK2, 0);
     lv_obj_set_width(notice, W - 20);

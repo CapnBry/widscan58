@@ -30,7 +30,7 @@ typedef struct {
 
 typedef struct {
     bool valid;
-    char name[16]; /* c5-race, s3-race24 */
+    char name[16]; /* c5-race */
     uint32_t band_lo_khz, band_hi_khz, usable_hz, rssi_hz;
     int nch;
     prof_ch_t ch[MAX_CH];

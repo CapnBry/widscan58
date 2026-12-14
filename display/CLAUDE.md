@@ -20,7 +20,9 @@ platform as `firmware/`) for an ESP32-2432S028R (`cyd`: 320x240 in landscape,
 XPT2046 touch) and an ES3C35P (`cyds3`: 480x320, see "Boards"). It drives the widscan58 over the C5's host UART as
 the web UI does over USB (`src/host.c`: `INFO` until it answers, then the
 mode's setup: `PROTOCOL MONITOR|RH`, the stored `CHANNELS`, `MODE`, `GAIN`,
-and power meter mode's scan from `../web/src/model/power.ts`). The only shared
+monitor mode's `SPEC 2 96` (twice the device's default spectrum rate in
+fewer bins, still finer than a panorama column: ~24.5 full-band updates/s
+with R1-R8 at the same ~35 KB/s link load), and power meter mode's scan from `../web/src/model/power.ts`). The only shared
 file is `../firmware/src/proto/frames.h`, on the include path, not copied;
 `src/power.c` repeats the web UI's `CALIBRATION` (`../web/src/model/power.ts`; keep them in step).
 
@@ -124,8 +126,13 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   readings (`touch_xpt2046.c`, `TOUCH_BAD`); one swipe per press, sent to the
   active screen as `LV_EVENT_GESTURE` (handlers read `lvport_gesture_dir()`),
   not when the press is on a slider or scrolling. Monitor mode's panorama
-  also draws the web UI's average line (blue, under the trace): per column, 0.05 per
-  spectrum in linear power. Settings are in NVS (`src/settings.c`: blob `set`, a
+  also draws an average line (blue, under the trace), not the web UI's
+  linear-power average but a falling peak: per column, a higher value sets
+  it, otherwise it drops 0.5 dB (one level code) per spectrum, so a burst
+  stays visible for a while after it ends (~6 dB/s at the default SPEC,
+  ~24 dB/s at `SPEC 1`); no float maths. The graph ends at the top of the
+  highest value tag; the tags (square) sit on the background below it.
+  Settings are in NVS (`src/settings.c`: blob `set`, a
   version byte (0) and `settings_t`; any other version or size is ignored,
   the defaults instead, so a change to `settings_t` bumps the version;
   thresholds `lapthr`,
@@ -324,7 +331,15 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   same): every spectrum shown (~49 updates/s), ~1.5 rectangles and ~3700 px
   each, ~850 KB/s to the panel (mostly the 320x50 waterfall, ~12 rows/s),
   ~2.4 ms of refresh per 8 ms loop; the link carries ~300 frames/s, 37 KB/s,
-  with no warnings or reconnects in a 15 s soak. LVGL
+  with no warnings or reconnects in a 15 s soak. Per complete update (a spectrum from
+  every LO and a waterfall row), 2026-12-14: ~13.7 ms of UI work at the
+  default SPEC (~17 % of the core), ~10.4 ms at `SPEC 1 96` (~49 %, every
+  spectrum shown), mostly LVGL's own refresh work and the flush. The value
+  tags were half of it before (../docs/claude-log.md, 2026-12-14): nothing
+  may invalidate them but their own text, so the graph stops above them,
+  their ext draw size is 0 (the label class adds 3 px) and the waterfall
+  invalidates its exact rows (`lv_obj_invalidate` adds the ext draw
+  size). LVGL
   redraws an object on every style or flag call, changed or not: set those
   only when the value differs (`power_update`), and set an object's fixed
   look when it shows, not on the first update: hidden cards skipped once

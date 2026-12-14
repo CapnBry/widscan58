@@ -1079,3 +1079,35 @@ it needs a quiet floor:
   a 65–66 crossing and past the hold no top is set (the marshal rule times
   the exact peak, the live pass the plateau). The same without the
   extension; real passes stay under the hold.
+
+**Display: monitor mode's UI cost per complete update (2026-12-14).** CYD
+with a C5 on the UART (R1–R8, 4 LOs), profiled per complete update (a
+spectrum from each LO and a waterfall row) with timers around each stage and
+LVGL's draw events (measuring build only). At `SPEC 1 96` (191 spectra/s)
+the UI core was saturated: ~23.3 ms per complete update, ~42 shown per
+second. Half of it was the value tags: ~22 redraws at ~0.57 ms each (the
+text), because every graph change in the rows above, and every waterfall
+row (`lv_obj_invalidate` adds the object's 5 px ext draw size), touched
+them; the label class also adds font height / 4 (3 px) of its own. Then
+LVGL's own refresh work ~4.4 ms, the per-column `powf`/`log10f` of the
+average ~1.9 ms, the panorama draw 2.0 ms, the SPI flush ~1 ms. Changed:
+- The graph ends at the top of the highest value tag; the tags sit on the
+  background below it, square, with no ext draw size; the waterfall
+  invalidates exactly its rows. Tag cost per complete update 11.6 → 0.4 ms.
+  Square corners alone: ~0.62 → ~0.55 ms per tag draw.
+- The average line is a falling peak in level codes (a higher value sets it,
+  else −0.5 dB per recompute; a table gives the row) instead of the web UI's
+  linear-power average: no float maths. It falls per spectrum, so its speed
+  follows the spectrum rate: ~6 dB/s at the default (~12 spectra per LO per
+  second), ~24 dB/s at `SPEC 1`.
+- Only the columns of segments with a new spectrum are visited (both the
+  column loop and the rectangle building; all 320 after a layout).
+Result: default `SPEC 4 256` ~31 → ~13.7 ms per complete update (UI core
+~39 → ~17 %); `SPEC 1 96` ~23.3 → ~10.4 ms (99 → ~49 %, all ~47 complete
+updates/s the C5 sends shown). What is left at `SPEC 1 96` is mostly LVGL's
+refresh work (~6 ms) and the flush (~1.1 ms). The same sweep of the C5's
+settings on this display: `SPEC 2 96` doubles the spectra (98/s, ~24.5
+complete updates/s) at the same rotation rate and link load; `SPEC 1` and
+smaller FFTs hit the display's UI (before this change) or the 921600-baud
+link (FFT 256: drops). On the single-C5 RaceFPV board the scanner and UI
+share one core: SPEC 1 cut its rotations from 27.7 to 18.9/s.

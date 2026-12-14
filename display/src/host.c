@@ -360,18 +360,11 @@ static bool power_scan_active(void) {
     return p;
 }
 
-/* Monitor mode's windows and spectrum by profile (web: MONITOR_DEFAULTS),
- * put back when leaving power meter mode. */
+/* Monitor mode's windows (web: MONITOR_DEFAULTS), put back when leaving
+ * power meter mode. */
 static bool leave_power(void) {
     if (!power_scan_active()) return true;
-    char name[16];
-    model_lock();
-    snprintf(name, sizeof(name), "%s", M.prof.name);
-    model_unlock();
-    bool s3 = !strcmp(name, "s3-race24");
-    const char *list[] = {s3 ? "WIN 1410000 3390000" : "WIN 5000000 12000000",
-                          s3 ? "SPEC 4 256 11300000 MAX" : "SPEC 4 256 40000000 MAX"};
-    return cmds(list, 2);
+    return cmd("WIN 5000000 12000000", 1000) >= 0;
 }
 
 static bool setup(int mode) {
@@ -394,8 +387,11 @@ static bool setup(int mode) {
     if (mode == MODE_MONITOR) {
         if (!leave_power()) return false;
         snprintf(line, sizeof(line), "GAIN MANUAL %u", g_set.gain);
-        const char *list[] = {"MODE GROUP", line};
-        if (!cmds(list, 2)) return false;
+        /* A spectrum every 2nd hop (the device's default, and the web UI's,
+         * is every 4th) in 96 bins, still narrower than a panorama column:
+         * twice the full-band updates at the same link load. */
+        const char *list[] = {"MODE GROUP", line, "SPEC 2 96 40000000 MAX"};
+        if (!cmds(list, 3)) return false;
     } else {
         uint32_t usable;
         model_lock();

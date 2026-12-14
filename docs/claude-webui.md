@@ -183,6 +183,10 @@ through an attenuator, in dBm and mW per channel.
 `icon-maskable.svg` (PNGs made with `rsvg-convert`, committed), `sw.js` and
 `src/util/pwa.ts`.
 
+- The manifest's `id` is `/widscan58/`. It resolves against the origin, not
+  the manifest, and other apps share the origin: `./` would be the whole
+  site.
+
 - The build (`vite.config.ts`, `pwaPlugin`) writes `dist/sw.js` with the
   page's files (`FILES`: public files and the entry's static imports), the
   rest (`FLASH_FILES`: the firmware and the flasher's code, esptool-js and its
@@ -199,6 +203,11 @@ through an attenuator, in dBm and mW per channel.
   `cache: "no-cache"` (Pages sends max-age=600) and a 3 s timeout
   (`NAV_TIMEOUT_MS`), the cached one only when that fails, so a deploy shows
   on the first load after it.
+- Cache storage is the origin's (capnbry.github.io), shared with other apps
+  there: the worker deletes only `widscan58-` caches, and an online page load
+  that finds `index.html` missing from `CACHE` refills `FILES` (`refill()`), so
+  another app wiping our cache (fnb48-web did) costs one online launch, not
+  offline use until the next deploy.
 - The new worker installs silently in the background. There is no install or
   update prompt; keep it that way.
 - Only `npm run build` output registers it (not the dev server): test with

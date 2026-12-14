@@ -73,6 +73,18 @@ async function navigateFromNetwork(req) {
   }
 }
 
+/** Puts FILES back after something else deleted CACHE. Cache storage is the
+ *  origin's (capnbry.github.io), shared with other apps there, and one of them
+ *  (fnb48-web) used to delete every cache but its own on update; without this
+ *  the app stayed uncached, and failed to start offline, until our next
+ *  deploy. All or nothing: after a deploy this worker's hashed assets are gone
+ *  from the server, so nothing is stored then (the new worker installs). */
+async function refill() {
+  if (await caches.match("index.html", { cacheName: CACHE })) return;
+  const c = await caches.open(CACHE);
+  await c.addAll(FILES.map((f) => new Request(f, { cache: "no-cache" })));
+}
+
 // Page loads (any query: ?sim, ?bridge=) from the network first, so a deploy
 // shows at once; its assets have new hashed names, so they come from the
 // network too. Offline (or slow), the cached index.html. The saved firmware
@@ -87,7 +99,9 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     (async () => {
       if (req.mode === "navigate") {
-        const page = (await navigateFromNetwork(req)) ?? (await caches.match("index.html", { cacheName: CACHE }));
+        const net = await navigateFromNetwork(req);
+        if (net) e.waitUntil(refill().catch(() => {}));
+        const page = net ?? (await caches.match("index.html", { cacheName: CACHE }));
         if (page) return page;
       }
       for (const cacheName of [CACHE, OFFLINE]) {

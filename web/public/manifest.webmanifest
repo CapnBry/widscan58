@@ -2,7 +2,7 @@
   "name": "Widscan58",
   "short_name": "Widscan58",
   "description": "Dashboard for Widscan58, the ESP32 FPV channel scanner",
-  "id": "./",
+  "id": "/widscan58/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

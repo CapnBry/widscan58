@@ -1128,3 +1128,21 @@ themselves to their text), ~45–48 ms in all. Fixed-size labels removed it
 name row and the merged area redrew the names. Without it: ~33.5 ms (5.3
 `power_update`, ~28 redraw: ~0.5 ms per label of text, 2.2 the cards, the
 rest LVGL and the SPI flush).
+
+**Web UI: installed app failed to start offline (2026-12-14).** The phone
+(Android 17, Chrome 159, WebAPK with scope and start URL `/widscan58/`)
+showed "This site can't be reached" with no network. Over adb and Chrome
+remote debugging: our worker was registered and active, but the
+capnbry.github.io origin held a single cache, `fnb48-v3`. Cache storage
+belongs to the origin, not the worker's scope, and fnb48-web's worker
+(`capnbry.github.io/fnb48-web/`) deleted every cache but its own when it
+activated. Ours then had no `index.html`, and online loads never put it
+back (only `…-rt` assets), so the app stayed uncached until our next deploy.
+Reproduced headless with both apps on one origin. Fixed in both:
+fnb48-web deletes only `fnb48-` caches, and our worker refills `FILES`
+after an online page load that finds `index.html` missing (`refill()`).
+Also seen: manifest `"id": "./"` resolves against the origin of the start
+URL, not the manifest, so the app's id was `https://capnbry.github.io/`,
+the whole origin. Now `"/widscan58/"` (fnb48-web `"/fnb48-web/"`, the same
+as its default), checked with `Page.getAppId`. Installed copies with the old
+id are a different app to Chrome: reinstall them.

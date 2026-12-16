@@ -1,9 +1,10 @@
 // Widscan58 service worker: makes the page installable and usable offline (at
 // a race field without internet). GPL-3.0-or-later.
 //
-// The build (vite.config.ts, pwaPlugin) prepends CACHE, named after a hash of
-// the build's files, FILES, the page itself, and FLASH_FILES, the firmware and
-// the flasher's code, and writes the result to dist/sw.js. A deploy changes
+// The build (vite.config.ts, pwaPlugin) prepends PREFIX, the cache names'
+// prefix (widscan58-, or widscan58dev- for the dev site), CACHE, named after a
+// hash of the build's files, FILES, the page itself, and FLASH_FILES, the
+// firmware and the flasher's code, and writes the result to dist/sw.js. A deploy changes
 // CACHE, so the browser installs the new worker in the background; it takes
 // over at once. Page loads go to the network first (the fetch handler), so a
 // load after a deploy runs the new version; the cached page is the fallback
@@ -14,10 +15,10 @@
 // deploy. With "Make firmware available offline" (the flash dialog, installed
 // app only; the PREFS cache remembers it) they are installed with the page too
 // (OFFLINE), and every update brings the new firmware.
-/* global CACHE, FILES, FLASH_FILES */
+/* global PREFIX, CACHE, FILES, FLASH_FILES */
 const RUNTIME = CACHE + "-rt";
 const OFFLINE = CACHE + "-fw";
-const PREFS = "widscan58-prefs";
+const PREFS = PREFIX + "prefs";
 const PREF_OFFLINE = "./offline-firmware";
 
 // caches.match(…, {cacheName}), not caches.open(): that would create the cache.
@@ -52,7 +53,7 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("widscan58-") && !keep.includes(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && !keep.includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

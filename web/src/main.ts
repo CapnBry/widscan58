@@ -108,7 +108,7 @@ const menu = el(
 const header = el(
   "header",
   { class: "top" },
-  el("span", { class: "brand" }, el("span", { class: "menu-wrap" }, menuBtn, menu), el("h1", {}, "Widscan58")),
+  el("span", { class: "brand" }, el("span", { class: "menu-wrap" }, menuBtn, menu), el("h1", {}, ...(import.meta.env.WIDSCAN58_CHANNEL === "dev" ? ["Widscan58", el("span", { class: "channel" }, "-dev")] : ["Widscan58"]))),
   el("span", { class: "conn-state" }, dot, connText),
   el("span", { class: "actions" }, connectBtn, flashBtn),
 );

@@ -2,21 +2,42 @@
 # flashes the firmware it was deployed with (web/src/serial/flasher.ts), so the
 # binaries never go into git. GPL-3.0-or-later.
 #
-# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
+# The site has two builds:
+#   /            release: the newest tag on main (version order)
+#   /dev/        dev: the head of the dev branch, if there is one; built with
+#                WIDSCAN58_CHANNEL=dev (web/vite.config.ts: own caches and app,
+#                "-dev" in the header)
+# A Pages deployment replaces the whole site, so every deploy carries both.
+# Each build is kept as an artifact named after its commit and this file's
+# hash (site-<name>-<commit>-<workflow>, 90 days); a run builds only the
+# halves that have none and downloads the other. A push that changes neither
+# (main without a new tag) deploys nothing. Run the workflow by hand to
+# deploy anyway, with "rebuild" to build both.
+#
+# One-time setup: Settings > Pages > Build and deployment > Source: GitHub
+# Actions; the github-pages environment allows the main and dev branches and
+# tags.
 name: Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
+    tags: ["*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Build both sites, ignoring kept builds
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# One deployment at a time; let a running one finish.
+# One deployment at a time; let a running one finish. Pull requests only
+# build, each in its own group.
 concurrency:
-  group: pages-${{ github.ref }}
+  group: ${{ github.event_name == 'pull_request' && format('pages-{0}', github.ref) || 'pages' }}
   cancel-in-progress: false
 
 env:
@@ -25,11 +46,85 @@ env:
   FW_ENVS: esp32c5 # esp32s3
 
 jobs:
-  build:
+  # What to build and what to reuse. Outputs: build, the matrix of sites to
+  # build ([] when none); release_art/_run and dev_art/_run, the artifact
+  # and the run that has it (this run when built here); deploy.
+  plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the kept builds
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      deploy: ${{ steps.plan.outputs.deploy }}
+      release_art: ${{ steps.plan.outputs.release_art }}
+      release_run: ${{ steps.plan.outputs.release_run }}
+      dev_art: ${{ steps.plan.outputs.dev_art }}
+      dev_run: ${{ steps.plan.outputs.dev_run }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0 # tags and branches
+
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            out build '[{"name":"pr","ref":"","channel":"","art":""}]'
+            out deploy false
+            exit 0
+          fi
+          wf=$(sha256sum .github/workflows/pages.yml | cut -c1-8)
+          build='[]' changed=false
+          # site NAME REF CHANNEL: reuse a kept build of REF, else build it.
+          site() {
+            local sha art run
+            sha=$(git rev-parse "$2^{commit}")
+            art="site-$1-${sha:0:12}-$wf"
+            run=""
+            if [ "$REBUILD" != true ]; then
+              run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$art" \
+                --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
+            fi
+            if [ -n "$run" ]; then
+              echo "$1: $2, reused from run $run" >> "$GITHUB_STEP_SUMMARY"
+            else
+              run=$GITHUB_RUN_ID changed=true
+              build=$(jq -c --arg n "$1" --arg r "$sha" --arg c "$3" --arg a "$art" \
+                '. + [{name: $n, ref: $r, channel: $c, art: $a}]' <<< "$build")
+              echo "$1: $2, built" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            out "$1_art" "$art"
+            out "$1_run" "$run"
+          }
+          # Pre-releases (1.0.0-rc1) sort before their release.
+          tag=$(git -c versionsort.suffix=- tag --merged origin/main --sort=-v:refname | head -n1)
+          [ -n "$tag" ] || { echo "::error::no tag on main to publish as the release"; exit 1; }
+          site release "$tag" ""
+          if git rev-parse -q --verify origin/dev > /dev/null; then site dev origin/dev dev; fi
+          out build "$build"
+          if [ "$changed" = true ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            out deploy true
+          else
+            echo "Both sites are deployed already: nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            out deploy false
+          fi
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build != '[]'
+    name: build (${{ matrix.site.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        site: ${{ fromJSON(needs.plan.outputs.build) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.site.ref }}
           fetch-depth: 0 # tags, for git describe
 
       - name: Firmware version
@@ -67,19 +162,61 @@ jobs:
 
       - name: Build web UI
         working-directory: web
+        env:
+          WIDSCAN58_CHANNEL: ${{ matrix.site.channel }}
         run: |
           npm ci
           npm test
           npm run build
 
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.site.art }}
+          path: web/dist
+          retention-days: 90
+
+  # Both halves, from this run or the run that kept them.
+  assemble:
+    needs: [plan, build]
+    if: >-
+      always() && github.event_name != 'pull_request' && needs.plan.result == 'success'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
+      && needs.plan.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # artifacts of other runs
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.plan.outputs.release_art }}
+          run-id: ${{ needs.plan.outputs.release_run }}
+          github-token: ${{ github.token }}
+          path: site
+
+      - if: needs.plan.outputs.dev_art != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.plan.outputs.dev_art }}
+          run-id: ${{ needs.plan.outputs.dev_run }}
+          github-token: ${{ github.token }}
+          path: site/dev
+
+      # A site without either page must not replace the live one.
+      - name: Check the site
+        run: |
+          test -f site/index.html
+          if [ -n "${{ needs.plan.outputs.dev_art }}" ]; then test -f site/dev/index.html; fi
+
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: web/dist
+          path: site
 
   deploy:
-    # Pull requests only check that everything builds.
-    if: github.event_name != 'pull_request'
-    needs: build
+    needs: assemble
+    # Not the default success(): a skipped build (nothing to build) would skip
+    # this too.
+    if: always() && needs.assemble.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -10,7 +10,21 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-Published to GitHub Pages by CI (https://capnbry.github.io/widscan58/).
+Published to GitHub Pages by CI (`.github/workflows/pages.yml`): the release,
+the newest tag on main, at https://capnbry.github.io/widscan58/, and the head
+of the `dev` branch at https://capnbry.github.io/widscan58/dev/. A Pages
+deployment replaces the whole site, so every deploy carries both; each build
+is kept 90 days as an artifact named after its commit and the workflow's hash,
+and a run builds only the half without one (a push to dev builds dev, a new
+tag the release; a push to main without a new tag deploys nothing). Running
+the workflow by hand deploys anyway, with "rebuild" building both. Pull
+requests only build.
+
+The dev build is `WIDSCAN58_CHANNEL=dev npm run build` (`vite.config.ts`): the
+cache prefix `widscan58dev-` instead of `widscan58-`, the manifest's name
+"Widscan58-dev" and `id` `/widscan58/dev/` (a separate app), and "-dev" in
+the title and header. Without the variable the build is the release one.
+localStorage is still shared between the two (same origin).
 
 ## Design
 
@@ -196,7 +210,7 @@ through an attenuator, in dBm and mW per channel.
   until the next deploy. In the installed app (`isInstalledApp()`:
   display-mode standalone etc.), the flash dialog has "Make firmware available
   offline": it downloads them now and with every update (cache `…-fw`; the
-  setting is the `widscan58-prefs` cache, which the worker can read). Offline
+  setting is the `widscan58-prefs` cache, `widscan58dev-prefs` on the dev site, which the worker can read). Offline
   without the firmware, the dialog says so and disables Flash; a download that
   fails while flashing (`OfflineError`) says so too.
 - Page loads are network first: `index.html` is fetched with
@@ -204,7 +218,8 @@ through an attenuator, in dBm and mW per channel.
   (`NAV_TIMEOUT_MS`), the cached one only when that fails, so a deploy shows
   on the first load after it.
 - Cache storage is the origin's (capnbry.github.io), shared with other apps
-  there: the worker deletes only `widscan58-` caches, and an online page load
+  there: the worker deletes only its own prefix's caches (`PREFIX`,
+  `widscan58-` or the dev site's `widscan58dev-`), and an online page load
   that finds `index.html` missing from `CACHE` refills `FILES` (`refill()`), so
   another app wiping our cache (fnb48-web did) costs one online launch, not
   offline use until the next deploy.

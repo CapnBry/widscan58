@@ -29,7 +29,7 @@ keep that for anything new that is copied or derived from it.
 | `web/` | Vite + TypeScript dashboard over Web Serial: monitor, lap timer and power meter pages, simulator, bridge client, record/replay, in-page flasher, PWA. |
 | `display/` | Stand-alone display on the C5's host UART (ESP32-2432S028R "Cheap Yellow Display"; an LCDwiki 3.5" ESP32-S3 board in progress). Own notes: [display/CLAUDE.md](display/CLAUDE.md). |
 | `tools/` | Python/shell host tools: CLI client, serial↔WebSocket bridge, flashing, RotorHazard check, lap captures, power calibration, VTX power sweeps. |
-| `.github/workflows/` | Builds firmware + web UI, publishes to GitHub Pages (https://capnbry.github.io/widscan58/). Only `esp32c5` firmware is published (`FW_ENVS`). |
+| `.github/workflows/` | Builds firmware + web UI, publishes to GitHub Pages: the newest tag on main at https://capnbry.github.io/widscan58/, the `dev` branch at https://capnbry.github.io/widscan58/dev/ (docs/claude-webui.md). Only `esp32c5` firmware is published (`FW_ENVS`). |
 | `images/` | README screenshots. |
 | `ref/esp-sdr/`, `ref/RotorHazard/` | Reference checkouts, not tracked: `git clone https://github.com/ESPARGOS/esp-sdr ref/esp-sdr`, `git clone https://github.com/RotorHazard/RotorHazard ref/RotorHazard`. RotorHazard's license (MIT with no-AI-training terms) differs from ours: interoperate with it, don't copy its code. |
 | `backup/` | Full flash dump of the S3 as it arrived (esp-sdr WebSDR firmware). Local only. |

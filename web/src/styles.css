@@ -148,6 +148,7 @@ a.menu-item { text-decoration: none; }
 .menu-switch input:checked { background: var(--accent); }
 .menu-switch input:checked::after { left: 15px; }
 header.top h1 { font-size: 15px; margin: 0 8px 0 0; letter-spacing: 0.02em; }
+header.top h1 .channel { color: var(--warning); }
 header.top .actions { grid-column: -2 / -1; display: flex; gap: 10px; }
 header.top .actions button { white-space: nowrap; }
 .conn-state { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink-2); }

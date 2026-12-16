@@ -9,7 +9,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lap_ui.h"
-#include "link.h"
+#include "hostlink.h"
 #include "model.h"
 #include "power.h"
 #include "settings.h"
@@ -121,14 +121,14 @@ void host_on_line(const char *line) {
 /* A text command in lap timer mode: the reply line comes out of the raw
  * stream (every line also goes to the model: CONFIG, INFO). */
 static int raw_cmd(const char *line, int timeout_ms) {
-    link_raw_flush();
-    link_send(line);
+    hostlink_raw_flush();
+    hostlink_send(line);
     char buf[1100];
     size_t n = 0;
     uint32_t end = now_ms() + timeout_ms;
     while ((int32_t)(end - now_ms()) > 0) {
         uint8_t b;
-        if (!link_raw_read(&b, 1, (int)(end - now_ms()))) break;
+        if (!hostlink_raw_read(&b, 1, (int)(end - now_ms()))) break;
         if (b != '\n') {
             if (n < sizeof(buf) - 1) buf[n++] = (char)b;
             continue;
@@ -160,9 +160,9 @@ static uint8_t sum8(const uint8_t *p, int n) {
 static bool rh_read(uint8_t cmd, uint8_t *out, int size) {
     uint8_t buf[24];
     for (int k = 0; k < 3; k++) {
-        link_raw_flush(); /* serial_node.py: flushInput before every request */
-        link_send_bytes(&cmd, 1);
-        if ((int)link_raw_read(buf, size + 1, RH_TIMEOUT_MS) == size + 1 && sum8(buf, size) == buf[size]) {
+        hostlink_raw_flush(); /* serial_node.py: flushInput before every request */
+        hostlink_send_bytes(&cmd, 1);
+        if ((int)hostlink_raw_read(buf, size + 1, RH_TIMEOUT_MS) == size + 1 && sum8(buf, size) == buf[size]) {
             memcpy(out, buf, size);
             return true;
         }
@@ -176,7 +176,7 @@ static void rh_write(uint8_t cmd, const uint8_t *d, int n) {
     buf[0] = cmd;
     memcpy(buf + 1, d, n);
     buf[n + 1] = sum8(d, n);
-    link_send_bytes(buf, n + 2);
+    hostlink_send_bytes(buf, n + 2);
 }
 
 static void rh_seat(int j) {
@@ -280,10 +280,10 @@ static int cmd(const char *line, int timeout_ms) {
         memcpy(expect, line, n - 1);
         strcpy(expect + n - 1, " ");
     }
-    if (link_is_raw()) return raw_cmd(line, timeout_ms);
+    if (hostlink_is_raw()) return raw_cmd(line, timeout_ms);
     xSemaphoreTake(reply_sem, 0);
     waiting = true;
-    link_send(line);
+    hostlink_send(line);
     bool got = xSemaphoreTake(reply_sem, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
     waiting = false;
     if (!got) {
@@ -378,15 +378,15 @@ static bool setup(int mode) {
     char line[64];
     if (mode == MODE_LAP) {
         if (cmd("PROTOCOL RH", 1000) < 0) return false;
-        link_set_raw(true); /* RotorHazard's replies have no framing */
+        hostlink_set_raw(true); /* RotorHazard's replies have no framing */
         return rh_start();
     }
-    if (link_is_raw()) { /* leaving lap timer mode */
+    if (hostlink_is_raw()) { /* leaving lap timer mode */
         model_lock();
         L.running = false;
         model_unlock();
         if (cmd("PROTOCOL MONITOR", 1000) < 0) return false;
-        link_set_raw(false);
+        hostlink_set_raw(false);
     }
     static const char *const pre[] = {"PROTOCOL MONITOR", "STATUS?", "PROFILE?"};
     if (!cmds(pre, 3)) return false;
@@ -528,7 +528,7 @@ static void host_task(void *arg) {
         if (!ok) {
             ESP_LOGW(TAG, "lost the device");
             if (gpio_status == HOST_GPIO_BUSY) gpio_status = HOST_GPIO_FAILED;
-            link_set_raw(false);
+            hostlink_set_raw(false);
             model_lock();
             L.running = false;
             model_unlock();

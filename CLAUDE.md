@@ -25,7 +25,7 @@ keep that for anything new that is copied or derived from it.
 
 | Path | What |
 |---|---|
-| `firmware/` | PlatformIO + ESP-IDF 5.5.5 (pioarduino). `src/radio/` is the only target-specific code. |
+| `firmware/` | PlatformIO + ESP-IDF 5.5.5 (pioarduino). `src/radio/` is the only target-specific code. `src/widscan58.cmake` is the scanner's build recipe (sources, requirements, linker fragments and wraps), shared with `display/`; `src/include/` holds its public headers (`widscan58.h`: boot, start, the link's transport; `frames.h`: the wire protocol). |
 | `web/` | Vite + TypeScript dashboard (Web Serial, simulator, replay). |
 | `display/` | Stand-alone display for a widscan58 on the C5's host UART (an ESP32-2432S028R "Cheap Yellow Display"; an LCDwiki 3.5" ESP32-S3 board in progress). Its own developer notes: [display/CLAUDE.md](display/CLAUDE.md). |
 | `tools/widscan58cli.py` | Python client: `info`, `monitor`, `rawiq`, `spectrum`, `cmd`, `bootloader`. |
@@ -87,9 +87,11 @@ command lines; only a few are allowed there (`rh_allowed`).
 
 **Slim build:** `firmware/CMakeLists.txt` sets `COMPONENTS` to our component
 (`src`) and PlatformIO's `__pio_env`, so only the ESP-IDF components that
-`src/CMakeLists.txt` `REQUIRES` (and their dependencies) are built: 47 of 108
-on the C5, a clean build ~18 s. A new IDF API needs its component added to
-`REQUIRES`. Without Bluetooth and 802.15.4 in the build, Wi-Fi coexistence is
+`src` requires (and their dependencies) are built: 47 of 108 on the C5, a
+clean build ~18 s. A new IDF API needs its component added to
+`WIDSCAN58_REQUIRES` in `src/widscan58.cmake` (the scanner's build recipe,
+also used by `display/`), or to `src/CMakeLists.txt`'s `REQUIRES` when only
+`main.c` or the serial link (`proto/link_serial.c`) use it. Without Bluetooth and 802.15.4 in the build, Wi-Fi coexistence is
 off. `sdkconfig.defaults` also drops SoftAP, WPA3-SAE and OWE (~145 KB of
 flash): the Wi-Fi driver only runs in `WIFI_MODE_NULL` to bring up the PHY.
 lwIP stays: IDF 5.5 can't build Wi-Fi without it (`esp_err_to_name.c`).

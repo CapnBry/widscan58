@@ -10,8 +10,8 @@ protocol, web UI) is in [../CLAUDE.md](../CLAUDE.md).
 | Path | What |
 |---|---|
 | `src/main.c` | `app_main`: the display's boot order, then the scan task (on the NiceMCU). |
-| `components/display_ui/` | The display: screens (`ui*.c`), host protocol (`host.c`, `link.c`, `local_host.c`), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), simulator (`sim.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). Built as `libdisplay_ui.a` so its `.bss` can go to PSRAM as a whole on the C5 (`display_extram.lf`). |
-| `components/scanner/` | The C5 boards' scanner: `../firmware/src` as a local component (`main.c` and `proto/link_serial.c` excluded), with the C5 radio, DSP, commands and RotorHazard node, `sram_guard.ld` and the PHY wraps. Public headers: `boot.h`, `scanner.h` and what it includes; the rest is private. |
+| `components/display_ui/` | The display: screens (`ui*.c`), host protocol (`host.c`, `hostlink.c`, `local_host.c`), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), simulator (`sim.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). Built as `libdisplay_ui.a` so its `.bss` can go to PSRAM as a whole on the C5 (`display_extram.lf`). |
+| `components/scanner/` | The C5 boards' scanner: `../firmware/src` as a local component built from the firmware's own recipe (`../firmware/src/widscan58.cmake`: sources, `sram_guard.ld`, the PHY wraps; not `main.c`, the serial link transport or `hot_iram.lf`). Only C5 builds compile it. Its public headers are `../firmware/src/include` (`widscan58.h`: boot, start, link transport; `frames.h`). |
 | `test/` | Host tests (`pio test -e native`): RemoteID parsing, decoding, the aircraft list and the radio time slices. |
 | `tools/cydshot.py` | Screenshots and injected touch over the board's console (the CYD's CH340, or native USB on the S3/NiceMCU; see below). |
 | `tools/gen_voice.py` | Makes the lap callout clips with a TTS model on OpenRouter (`OPENROUTER_API_KEY`); see "Lap callouts". |
@@ -24,7 +24,7 @@ XPT2046 touch) and an ES3C35P (`cyds3`: 480x320, see "Boards"). It drives the wi
 the web UI does over USB (`src/host.c`: `INFO` until it answers, then the
 mode's setup: `PROTOCOL MONITOR|RH`, the stored `CHANNELS`, `MODE`, `GAIN`,
 and power meter mode's scan from `../web/src/model/power.ts`). The only shared
-file is `../firmware/src/proto/frames.h`, on the include path, not copied;
+file is `../firmware/src/include/frames.h`, on the include path, not copied;
 `src/power.c` repeats the web UI's `CALIBRATION` (`../web/src/model/power.ts`; keep them in step).
 
 ```sh
@@ -78,11 +78,11 @@ list (a missing source shows up as an undefined reference at link time).
   complete widscan58:** the scanner (`components/scanner`, `../firmware/src`)
   runs in the same image (`WS_LOCAL_HOST`), so there is no link UART and no
   second C5. `local_host.c` is the transport under the firmware's link
-  (`link_start`, `../firmware/src/proto/link.h`) and boots the scanner
+  (`link_start`, `../firmware/src/include/widscan58.h`) and boots the scanner
   with the firmware's own `widscan58_chip_init` and `widscan58_boot`
   (`boot.c`): command lines go to `commands.c` through a stream buffer,
   RotorHazard bytes as they are, and the link task hands the scanner's
-  queued frames and replies to `link_rx()`/the parser (`STATUS?` `link`:
+  queued frames and replies to `hostlink_rx()`/the parser (`STATUS?` `link`:
   `local`). `BOARD_HAS_AUDIO`,
   `_RID` and `_PASSTHRU` are 0 (the radio belongs to the scanner; the board
   has a buzzer, not a DAC/amplifier). The display's `.bss` (66 KB) is
@@ -146,7 +146,7 @@ list (a missing source shows up as an undefined reference at link time).
   C5's TX (GPIO11, D6), GND to GND, 921600 baud. GPIO21 is the backlight and
   GPIO1/3 are the CH340's, so CN1 is what is left. The CYD's 3.3V pin can
   power a XIAO through its 3V3 pin only while the XIAO's USB is unplugged
-  (two regulators in parallel otherwise). Pins: `LINK_TX_GPIO`/`LINK_RX_GPIO`
+  (two regulators in parallel otherwise). Pins: `HOSTLINK_TX_GPIO`/`HOSTLINK_RX_GPIO`
   (`src/board_cyd.h`).
 - **UI:** swipe left/right cycles monitor, lap timer, power meter,
   RemoteID (only while its receiver is on) and Global (a mode overlay
@@ -269,7 +269,7 @@ list (a missing source shows up as an undefined reference at link time).
   host-tested only.
 - **Lap timer mode** (`src/host.c`, `src/lap.c`, `src/ui_lap.c`): the display
   is the RotorHazard server: `PROTOCOL RH`, then the link goes raw
-  (`link_set_raw`: RotorHazard's replies have no framing; our text commands
+  (`hostlink_set_raw`: RotorHazard's replies have no framing; our text commands
   still work), the seats get the plan's frequencies in order and the
   thresholds, and every 50 ms (`LAP_POLL_MS`) each seat is selected and read
   with `READ_LAP_STATS` (0x05: pass stats and extremums in one reply).

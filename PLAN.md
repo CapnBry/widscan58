@@ -389,7 +389,7 @@ Device → host: binary frames
 `0xA5 'R' type ver | u16 len | payload | u32 crc32` (little-endian). Text replies
 start with an ASCII letter. The parser resynchronises on the magic and CRC.
 
-As built, the layouts are in `firmware/src/proto/frames.h`, mirrored by
+As built, the layouts are in `firmware/src/include/frames.h`, mirrored by
 `web/src/proto/frames.ts` and `tools/widscan58cli.py`. That header is authoritative
 over the plan table below, and it static-asserts the sizes the parsers hard-code
 (metrics header 34 bytes, channel record 26, levels header 32, level record 4,

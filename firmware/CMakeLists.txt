@@ -23,7 +23,8 @@ if(NOT FW_COMMIT_DATE)
 endif()
 # Build only our component (PlatformIO calls src/ "src") and what it requires,
 # not every component in ESP-IDF. __pio_env is PlatformIO's dummy component,
-# which its builder needs. A new IDF dependency goes in src/CMakeLists.txt's
-# REQUIRES.
+# which its builder needs. A new IDF dependency goes in src/widscan58.cmake's
+# WIDSCAN58_REQUIRES (src/CMakeLists.txt's REQUIRES for main.c and the serial
+# link only).
 set(COMPONENTS src __pio_env)
 project(widscan58)

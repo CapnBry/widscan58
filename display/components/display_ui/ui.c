@@ -11,7 +11,7 @@
 #include "esp_log.h"
 #include "esp_pm.h"
 #include "host.h"
-#include "link.h"
+#include "hostlink.h"
 #include "lvport.h"
 #include "model.h"
 #include "pano.h"
@@ -76,7 +76,7 @@ void ui_set_text(lv_obj_t *l, const char *s) {
 void ui_device_text(char *out, size_t n) {
     host_state_t st = host_state();
     if (st == HOST_SEARCHING)
-        snprintf(out, n, "Searching for widscan58 (UART: TX GPIO%d, RX GPIO%d)", LINK_TX_GPIO, LINK_RX_GPIO);
+        snprintf(out, n, "Searching for widscan58 (UART: TX GPIO%d, RX GPIO%d)", HOSTLINK_TX_GPIO, HOSTLINK_RX_GPIO);
     else
         snprintf(out, n, "widscan58 %s%s", M.version, st == HOST_SETUP ? " (setting up)" : "");
 }

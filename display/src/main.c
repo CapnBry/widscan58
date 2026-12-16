@@ -14,7 +14,7 @@
 #include "host.h"
 #include "lap_ui.h"
 #include "lcd.h"
-#include "link.h"
+#include "hostlink.h"
 #include "local_host.h"
 #include "lvgl.h"
 #include "lvport.h"
@@ -110,7 +110,7 @@ void app_main(void) {
     lcd_brightness(g_set.backlight); /* applied once lcd_init (lvport) lights it */
     lvport_init();
     ui_init();
-    link_init(); /* before the host task sends anything */
+    hostlink_init(); /* before the host task sends anything */
     host_init();
     ESP_LOGI(TAG, "up, heap %u (largest %u)", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));

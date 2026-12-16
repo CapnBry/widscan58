@@ -15,7 +15,7 @@
  *   TOUCH_PIN_*                  its pins
  *   LV_BUF_ROWS, LV_BUF_ROWS_LOW LVGL draw buffer rows (two buffers, full
  *                                width); LOW while the RemoteID radios run
- *   LINK_UART_PORT, LINK_TX_GPIO, LINK_RX_GPIO  the UART to the widscan58
+ *   HOSTLINK_UART, HOSTLINK_TX_GPIO, HOSTLINK_RX_GPIO  the UART to the widscan58
  *   CONSOLE_USB_JTAG             1: the debug console (debug.c) is the
  *                                chip's USB Serial/JTAG, 0: UART0
  *   CONSOLE_TASK_PRIO            (optional, default 3) the console task's

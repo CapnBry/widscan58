@@ -5,25 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-typedef enum { LINK_USB, LINK_UART, LINK_LOCAL } link_port_t;
-
-/* Where the queued output goes and the host's input comes from. */
-typedef struct {
-    /* Hand one queued item (a frame, a reply, raw bytes) to the host; called
-     * from the link task only. Returns the bytes taken: fewer counts a drop. */
-    size_t (*write)(const uint8_t *data, size_t n);
-    /* As link_read. A transport with several ports switches here, and calls
-     * link_flush when it does. */
-    int (*read)(uint8_t *buf, size_t capacity, uint32_t timeout_ms);
-    link_port_t (*port)(void);
-    size_t queue_bytes;     /* the output queue, the one output buffer */
-    unsigned task_priority; /* the link task's, which calls write */
-    unsigned task_stack;    /* its stack, bytes */
-} link_transport_t;
-
-/* Creates the output queue and the link task. The transport must stay valid. */
-void link_start(const link_transport_t *transport);
+#include "widscan58.h" /* link_port_t, link_transport_t, link_start */
 
 /* Queue a complete frame; returns false (and counts a drop) if it doesn't fit.
  * min_free: refuse unless this much queue space would remain (for low

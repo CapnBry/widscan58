@@ -17,7 +17,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "frames.h"
-#include "link.h"
+#include "hostlink.h"
 #include "model.h"
 #include "parser.h"
 
@@ -60,7 +60,7 @@ static void emit(uint8_t type, const void *payload, uint16_t len) {
     memcpy(buf + 6, payload, len);
     uint32_t crc = esp_rom_crc32_le(0, buf, 6 + len);
     memcpy(buf + 6 + len, &crc, 4);
-    link_rx(buf, 6 + len + 4);
+    hostlink_rx(buf, 6 + len + 4);
 }
 
 static void reply(const char *fmt, ...) {
@@ -70,7 +70,7 @@ static void reply(const char *fmt, ...) {
     int n = vsnprintf(buf, sizeof(buf) - 2, fmt, ap);
     va_end(ap);
     buf[n++] = '\n';
-    link_rx((const uint8_t *)buf, n);
+    hostlink_rx((const uint8_t *)buf, n);
 }
 
 static void plan(void) {
@@ -210,7 +210,7 @@ static void rh_reply(const uint8_t *p, int n) {
     uint8_t buf[20], sum = 0;
     for (int k = 0; k < n; k++) buf[k] = p[k], sum += p[k];
     buf[n] = sum;
-    link_rx(buf, n + 1);
+    hostlink_rx(buf, n + 1);
 }
 
 static void rh_command(const uint8_t *p, int n) {

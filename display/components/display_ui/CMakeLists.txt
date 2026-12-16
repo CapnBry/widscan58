@@ -31,8 +31,9 @@ elseif(IDF_TARGET STREQUAL "esp32c5")
 endif()
 idf_component_register(
     SRCS ${SRCS}
-    # The wire protocol is the firmware's own header, shared, not copied.
-    INCLUDE_DIRS "." "../../../firmware/src/proto"
+    # The wire protocol (frames.h) is the firmware's own header, shared, not
+    # copied; firmware/src/include is the scanner's public header dir.
+    INCLUDE_DIRS "." "../../../firmware/src/include"
     REQUIRES ${REQS}
     LDFRAGMENTS ${LDFRAGMENTS}
     EMBED_FILES ${EMBED})

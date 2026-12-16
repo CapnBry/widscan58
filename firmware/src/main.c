@@ -5,7 +5,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
-#include "boot.h"
+#include "widscan58.h"
 #include "link.h"
 #include "link_serial.h"
 #include "scanner.h"

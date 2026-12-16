@@ -51,9 +51,9 @@
 
 /* No UART link: the scanner is in this image (WS_LOCAL_HOST). Kept for the
  * board interface. */
-#define LINK_UART_PORT UART_NUM_0
-#define LINK_TX_GPIO -1
-#define LINK_RX_GPIO -1
+#define HOSTLINK_UART UART_NUM_0
+#define HOSTLINK_TX_GPIO -1
+#define HOSTLINK_RX_GPIO -1
 
 #define CONSOLE_USB_JTAG 1
 /* Above the scanner (4) and the UI: the scan task is always runnable, and

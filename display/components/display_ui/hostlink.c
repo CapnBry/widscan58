@@ -1,5 +1,5 @@
 /* GPL-3.0-or-later. */
-#include "link.h"
+#include "hostlink.h"
 
 #include <string.h>
 
@@ -13,7 +13,7 @@
 #include "model.h"
 #include "parser.h"
 
-#define PORT LINK_UART_PORT
+#define PORT HOSTLINK_UART
 
 static void on_line(const char *line) {
     model_line(line);
@@ -23,19 +23,19 @@ static void on_line(const char *line) {
 static volatile bool raw;
 static StreamBufferHandle_t raw_buf;
 
-void link_set_raw(bool on) {
+void hostlink_set_raw(bool on) {
     raw = on;
-    link_raw_flush();
+    hostlink_raw_flush();
 }
-bool link_is_raw(void) { return raw; }
+bool hostlink_is_raw(void) { return raw; }
 
-void link_raw_flush(void) {
+void hostlink_raw_flush(void) {
     uint8_t b[64];
     while (xStreamBufferReceive(raw_buf, b, sizeof(b), 0)) {
     }
 }
 
-size_t link_raw_read(uint8_t *p, size_t n, int timeout_ms) {
+size_t hostlink_raw_read(uint8_t *p, size_t n, int timeout_ms) {
     size_t got = 0;
     TickType_t end = xTaskGetTickCount() + pdMS_TO_TICKS(timeout_ms);
     while (got < n) {
@@ -46,7 +46,7 @@ size_t link_raw_read(uint8_t *p, size_t n, int timeout_ms) {
     return got;
 }
 
-void link_rx(const uint8_t *p, size_t n) {
+void hostlink_rx(const uint8_t *p, size_t n) {
     if (raw) xStreamBufferSend(raw_buf, p, n, 0);
     else parser_feed(p, n);
 }
@@ -63,12 +63,12 @@ static void rx_task(void *arg) {
         uart_get_buffered_data_len(PORT, &more);
         if (more > sizeof(buf) - 1) more = sizeof(buf) - 1;
         if (more) n += uart_read_bytes(PORT, buf + 1, more, 0);
-        link_rx(buf, n);
+        hostlink_rx(buf, n);
     }
 }
 #endif
 
-void link_init(void) {
+void hostlink_init(void) {
     parser_init(on_line, model_frame);
     raw_buf = xStreamBufferCreate(2048, 1);
 #ifdef WS_SIM
@@ -77,7 +77,7 @@ void link_init(void) {
     local_host_init();
 #else
     uart_config_t cfg = {
-        .baud_rate = LINK_BAUD,
+        .baud_rate = HOSTLINK_BAUD,
         .data_bits = UART_DATA_8_BITS,
         .parity = UART_PARITY_DISABLE,
         .stop_bits = UART_STOP_BITS_1,
@@ -87,14 +87,14 @@ void link_init(void) {
     /* ~45 KB/s of frames in monitor mode: 8 KB is ~180 ms of slack. */
     ESP_ERROR_CHECK(uart_driver_install(PORT, 8192, 0, 0, NULL, 0));
     ESP_ERROR_CHECK(uart_param_config(PORT, &cfg));
-    ESP_ERROR_CHECK(uart_set_pin(PORT, LINK_TX_GPIO, LINK_RX_GPIO, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
-    gpio_pullup_en(LINK_RX_GPIO); /* idle high with nothing connected */
+    ESP_ERROR_CHECK(uart_set_pin(PORT, HOSTLINK_TX_GPIO, HOSTLINK_RX_GPIO, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
+    gpio_pullup_en(HOSTLINK_RX_GPIO); /* idle high with nothing connected */
     uart_set_rx_timeout(PORT, 2);  /* hand bytes over after 2 idle symbols (~22 us) */
-    xTaskCreatePinnedToCore(rx_task, "link_rx", 4096, NULL, 6, NULL, 0);
+    xTaskCreatePinnedToCore(rx_task, "hostlink_rx", 4096, NULL, 6, NULL, 0);
 #endif
 }
 
-void link_send_bytes(const uint8_t *p, size_t n) {
+void hostlink_send_bytes(const uint8_t *p, size_t n) {
 #ifdef WS_SIM
     sim_bytes(p, n);
 #elif WS_LOCAL_HOST
@@ -104,7 +104,7 @@ void link_send_bytes(const uint8_t *p, size_t n) {
 #endif
 }
 
-void link_send(const char *line) {
+void hostlink_send(const char *line) {
 #ifdef WS_SIM
     sim_command(line);
 #elif WS_LOCAL_HOST

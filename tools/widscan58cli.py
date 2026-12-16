@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host client for Widscan58 firmware (protocol v1, see firmware/src/proto/frames.h).
+"""Host client for Widscan58 firmware (protocol v1, see firmware/src/include/frames.h).
 
 GPL-3.0-or-later.
 

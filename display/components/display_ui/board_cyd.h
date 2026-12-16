@@ -35,12 +35,12 @@
 
 /* Connector CN1 (with GND and 3.3 V). The widscan58's own UART is TX
  * GPIO11 / RX GPIO12 on the C5 (D6/D7 on a XIAO ESP32-C5). */
-#define LINK_UART_PORT UART_NUM_2
-#ifndef LINK_TX_GPIO
-#define LINK_TX_GPIO 22
+#define HOSTLINK_UART UART_NUM_2
+#ifndef HOSTLINK_TX_GPIO
+#define HOSTLINK_TX_GPIO 22
 #endif
-#ifndef LINK_RX_GPIO
-#define LINK_RX_GPIO 27
+#ifndef HOSTLINK_RX_GPIO
+#define HOSTLINK_RX_GPIO 27
 #endif
 
 #define CONSOLE_USB_JTAG 0

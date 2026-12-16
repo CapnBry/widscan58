@@ -1,5 +1,5 @@
-/* ESP32-C5 fix-ups at boot (boot.h). GPL-3.0-or-later. */
-#include "boot.h"
+/* ESP32-C5 fix-ups at boot (widscan58.h). GPL-3.0-or-later. */
+#include "widscan58.h"
 #include "hal/uart_ll.h"
 #include "soc/pcr_reg.h"
 

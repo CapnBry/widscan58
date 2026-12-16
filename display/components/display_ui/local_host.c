@@ -3,9 +3,9 @@
  * scanner firmware (firmware/src) and this display, and the touchscreen is
  * the main output. The display sends the same command lines and
  * RotorHazard bytes it would send over its UART; firmware/src/proto/
- * commands.c answers them, and the scanner's output (firmware/src/proto/
- * link.c, with this file as its transport) goes straight into the
- * display's parser (link_rx). No UART, no USB CDC, no second board.
+ * commands.c answers them, and the scanner's output (its link, with this
+ * file as the transport) goes straight into the display's parser
+ * (hostlink_rx). No UART, no USB CDC, no second board.
  * GPL-3.0-or-later. */
 #include "board.h"
 
@@ -20,14 +20,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/stream_buffer.h"
 
-#include "boot.h"
-#include "link.h" /* the display's: link_rx */
+#include "hostlink.h"
 #include "local_host.h"
-#include "scanner.h"
-
-/* The firmware's link API (firmware/src/proto/link.h), whose transport this
- * file is. Included by path: the display's link.h has the same name. */
-#include "../../../firmware/src/proto/link.h"
+#include "widscan58.h" /* the scanner's API: boot, start, link transport */
 
 static const char *TAG = "local_host";
 
@@ -41,7 +36,7 @@ static bool booted, started;
 /* The link task hands each queued item here, in order, as the UART's rx
  * task does on the CYD. */
 static size_t local_write(const uint8_t *data, size_t n) {
-    link_rx(data, n);
+    hostlink_rx(data, n);
     return n;
 }
 
@@ -58,7 +53,7 @@ static const link_transport_t local = {
     .port = local_port,
     .queue_bytes = 8192, /* one combined reply/frame, at most 8 KB */
     .task_priority = 6,  /* above the UI, the scanner and the host task */
-    .task_stack = 3072,  /* link_rx: the parser and the model */
+    .task_stack = 3072,  /* hostlink_rx: the parser and the model */
 };
 
 /* ---- the display's side ---- */
@@ -76,7 +71,7 @@ void local_host_send_bytes(const uint8_t *p, size_t n) {
 
 /* The scanner's boot (firmware/src/boot.c), as firmware/src/main.c runs it.
  * The display's memory (LVGL's buffers and objects) is already allocated by
- * the time link_init calls this. */
+ * the time hostlink_init calls this. */
 void local_host_init(void) {
     widscan58_chip_init();
     in = xStreamBufferCreate(IN_BYTES, 1);

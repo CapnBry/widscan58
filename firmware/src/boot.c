@@ -1,6 +1,6 @@
-/* The scanner's boot (boot.h). Order follows esp-sdr's receivers.
+/* The scanner's boot (widscan58.h). Order follows esp-sdr's receivers.
  * GPL-3.0-or-later. */
-#include "boot.h"
+#include "widscan58.h"
 
 #include "commands.h"
 #include "esp_event.h"

@@ -15,10 +15,12 @@ the newest tag on main, at https://capnbry.github.io/widscan58/, and the head
 of the `dev` branch at https://capnbry.github.io/widscan58/dev/. A Pages
 deployment replaces the whole site, so every deploy carries both; each build
 is kept 90 days as an artifact named after its commit and the workflow's hash,
-and a run builds only the half without one (a push to dev builds dev, a new
-tag the release; a push to main without a new tag deploys nothing). Running
-the workflow by hand deploys anyway, with "rebuild" building both. Pull
-requests only build.
+and a run builds only the half without one (a push to dev builds dev, a push
+to main with a new tag the release; a push to main without one deploys
+nothing). Tags start no run: push a release tag with main (`git push
+--follow-tags origin main`), or run the workflow by hand after pushing it
+alone. Running the workflow by hand deploys anyway, with "rebuild" building
+both. Pull requests only build.
 
 The dev build is `WIDSCAN58_CHANNEL=dev npm run build` (`vite.config.ts`): the
 cache prefix `widscan58dev-` instead of `widscan58-`, the manifest's name

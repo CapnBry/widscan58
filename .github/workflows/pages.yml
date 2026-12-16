@@ -14,15 +14,18 @@
 # (main without a new tag) deploys nothing. Run the workflow by hand to
 # deploy anyway, with "rebuild" to build both.
 #
+# Tags start no run: the environment can't limit a tag rule to tags on main,
+# and a tag's run would use the workflow at the tagged commit. Push a release
+# tag with main (git push --follow-tags origin main), or run the workflow by
+# hand after pushing it alone.
+#
 # One-time setup: Settings > Pages > Build and deployment > Source: GitHub
-# Actions; the github-pages environment allows the main and dev branches and
-# tags.
+# Actions; the github-pages environment allows the main and dev branches.
 name: Pages
 
 on:
   push:
     branches: [main, dev]
-    tags: ["*"]
   pull_request:
   workflow_dispatch:
     inputs:

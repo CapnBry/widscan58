@@ -1,14 +1,4 @@
 dependencies:
-  espressif/esp-dsp:
-    component_hash: ccfd6c9a7799cf66ee044d0239a0e9304431564495d80b3230083c58291a2a23
-    dependencies:
-    - name: idf
-      require: private
-      version: '>=4.2'
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    version: 1.6.4
   idf:
     source:
       type: idf
@@ -21,8 +11,7 @@ dependencies:
       type: service
     version: 8.3.11
 direct_dependencies:
-- espressif/esp-dsp
 - lvgl/lvgl
-manifest_hash: e8f61f134ea2cf008ccc925b99a600d3de2e8bd2e9d4ecfe32cefd2414c6a856
+manifest_hash: 9a69044cf14792416cd467e902b1152ab74969fef35d6fcdbf1528f579541434
 target: esp32s3
 version: 2.0.0

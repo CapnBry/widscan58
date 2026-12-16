@@ -569,14 +569,14 @@ static void power_update(uint32_t t) {
  * default (240) in the modes. Not lower: under 80 MHz the APB clock drops
  * too, and the UART driver holds it only while sending (921600 baud in). */
 static void cpu_speed(bool slow) {
-#if !CONFIG_PM_ENABLE
-    (void)slow; /* power management off (the C5's scanner) */
-    return;
-#endif
+#if CONFIG_PM_ENABLE
     int mhz = slow ? 80 : CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
     esp_pm_config_t c = {.max_freq_mhz = mhz, .min_freq_mhz = mhz, .light_sleep_enable = false};
     esp_err_t e = esp_pm_configure(&c);
     if (e != ESP_OK) ESP_LOGW("ui", "CPU at %d MHz: %s", mhz, esp_err_to_name(e));
+#else
+    (void)slow; /* power management off (the C5 boards: the scanner's clock) */
+#endif
 }
 
 static void show(int k) {

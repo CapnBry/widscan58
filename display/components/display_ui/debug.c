@@ -196,9 +196,7 @@ static void console_task(void *arg) {
 
 void debug_init(void) {
     con_init();
-    /* Above the scanner and the UI: on the NiceMCU the scan task is
-     * always runnable, and commands must still arrive promptly. */
-    xTaskCreatePinnedToCore(console_task, "console", 3072, NULL, 5, NULL, 0);
+    xTaskCreatePinnedToCore(console_task, "console", 3072, NULL, CONSOLE_TASK_PRIO, NULL, 0);
 }
 
 void debug_poll(void) {

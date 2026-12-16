@@ -25,10 +25,6 @@ void lcd_reopen(void);
  * zeros where the panel can't be read. Debug; call between frames. */
 void lcd_peek(int x, int y, int n, uint8_t *g6, uint8_t *b5);
 
-/* Bring-up test (WS_LCD_TEST, BOARD_HAS_LCD_TEST): panel ID, and each SPI
- * clock's writes read back from the frame memory. */
-void lcd_selftest(void);
-
 /* backlight.c */
 void lcd_backlight(bool on);
 /* Backlight level while on, 1-100 %. */

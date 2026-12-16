@@ -151,6 +151,4 @@ void lcd_reopen(void) {
     io_open(cur_pclk);
 }
 
-void lcd_selftest(void) {}
-
 #endif /* LCD_DRIVER_ST7789 */

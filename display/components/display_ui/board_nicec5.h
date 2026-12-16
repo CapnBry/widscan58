@@ -52,16 +52,10 @@
 #define LINK_RX_GPIO -1
 
 #define CONSOLE_USB_JTAG 1
+/* Above the scanner (4) and the UI: the scan task is always runnable, and
+ * console commands must still arrive promptly. */
+#define CONSOLE_TASK_PRIO 5
 
 #define BOARD_HAS_AUDIO 0
 #define BOARD_HAS_RID 0
 #define BOARD_HAS_PASSTHRU 0
-#define BOARD_HAS_LCD_TEST 0
-
-/* The scanner's own radio is the receiver: no second C5 over a UART. */
-#define BOARD_LOCAL_HOST 1
-
-/* Big, rarely read state (the model, lap history, panorama columns and the
- * waterfall) in PSRAM: below the C5's fixed 128 KB RF capture bank there is
- * only ~18 KB of internal static RAM left after the scanner. */
-#define BIG_RAM __attribute__((section(".ext_ram.bss")))

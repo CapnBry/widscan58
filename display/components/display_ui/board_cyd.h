@@ -10,7 +10,7 @@
 #define LCD_DRIVER_ILI9341 1
 #define LCD_ALIGN 1
 /* Set up at 40 MHz (TFT_eSPI's rate here), then this: pixel data reads
- * back right at 80 MHz (lcd_selftest). */
+ * back right at 80 MHz (cydshot.py peek). */
 #ifndef LCD_PCLK_HZ
 #define LCD_PCLK_HZ 80000000
 #endif
@@ -48,4 +48,3 @@
 #define BOARD_HAS_AUDIO 1
 #define BOARD_HAS_RID 1
 #define BOARD_HAS_PASSTHRU 1
-#define BOARD_HAS_LCD_TEST 1

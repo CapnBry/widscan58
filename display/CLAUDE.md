@@ -11,7 +11,7 @@ protocol, web UI) is in [../CLAUDE.md](../CLAUDE.md).
 |---|---|
 | `src/main.c` | `app_main`: the display's boot order, then the scan task (on the NiceMCU). |
 | `components/display_ui/` | The display: screens (`ui*.c`), host protocol (`host.c`, `link.c`, `local_host.c`), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), simulator (`sim.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). Built as `libdisplay_ui.a` so its `.bss` can go to PSRAM as a whole on the C5 (`display_extram.lf`). |
-| `components/scanner/` | The NiceMCU C5's scanner: `../firmware/src` as a local component (`main.c` and `proto/link.c` excluded), with the C5 radio, DSP, commands and RotorHazard node, `sram_guard.ld` and the PHY wraps. |
+| `components/scanner/` | The C5 boards' scanner: `../firmware/src` as a local component (`main.c` and `proto/link_serial.c` excluded), with the C5 radio, DSP, commands and RotorHazard node, `sram_guard.ld` and the PHY wraps. Public headers: `boot.h`, `scanner.h` and what it includes; the rest is private. |
 | `test/` | Host tests (`pio test -e native`): RemoteID parsing, decoding, the aircraft list and the radio time slices. |
 | `tools/cydshot.py` | Screenshots and injected touch over the board's console (the CYD's CH340, or native USB on the S3/NiceMCU; see below). |
 | `tools/gen_voice.py` | Makes the lap callout clips with a TTS model on OpenRouter (`OPENROUTER_API_KEY`); see "Lap callouts". |
@@ -31,7 +31,6 @@ file is `../firmware/src/proto/frames.h`, on the include path, not copied;
 cd display
 pio run -e cyd -t upload            # the real thing (UART to a C5)
 pio run -e cyd-sim -t upload        # built-in simulated widscan58 (components/display_ui/sim.c), no C5 needed
-pio run -e cyd-lcdtest -t upload    # panel bring-up: write speed and readback per SPI clock
 pio run -e cyds3-sim -t upload      # ES3C35P with the simulator (cyds3: the UART, untested)
 pio run -e nicemcu -t upload        # NiceMCU C5 2.8IPS: scanner in the same image
 pio run -e nicemcu-sim -t upload    # ... with the built-in simulator
@@ -39,6 +38,11 @@ tools/cydshot.py shot out.png       # screenshot over USB; also swipe l|r|u|d, t
 tools/cydshot.py --port /dev/ttyACM0 shot out.png   # the same on the ES3C35P (its USB Serial/JTAG)
 pio test -e native                  # host tests (test/test_rid)
 ```
+
+PlatformIO reconfigures CMake only when the project's own `CMakeLists.txt` or
+`sdkconfig*` change: after editing a component's `CMakeLists.txt`
+(`components/*/`), `touch CMakeLists.txt`, or the build keeps the old source
+list (a missing source shows up as an undefined reference at link time).
 
 - **Boards** (`src/board.h`): each board is a header, `board_<name>.h`,
   picked by its `-DBOARD_<NAME>` in `platformio.ini` (one section per board,
@@ -49,7 +53,7 @@ pio test -e native                  # host tests (test/test_rid)
   pins, the draw window alignment (`LCD_ALIGN`, a rounder in `lvport.c`),
   LVGL's buffer rows, the link's UART and pins, where the debug console is
   (`CONSOLE_USB_JTAG`), and the features it has (`BOARD_HAS_AUDIO`, `_RID`,
-  `_PASSTHRU`, `_LCD_TEST`; without one, `audio.c`, `rid_radio.c` and
+  `_PASSTHRU`; without one, `audio.c`, `rid_radio.c` and
   `passthru.c` build as stubs, the Global screen has no RemoteID checkbox and
   `rid_on` loads as 0). `board.h` lists every define. The interfaces are
   `lcd.h` (`lcd_init`, `lcd_draw`, `lcd_reopen`, `lcd_peek`; the backlight in
@@ -73,10 +77,13 @@ pio test -e native                  # host tests (test/test_rid)
   line; `touch_cst816d.c`), native USB Serial/JTAG console. **It is a
   complete widscan58:** the scanner (`components/scanner`, `../firmware/src`)
   runs in the same image (`WS_LOCAL_HOST`), so there is no link UART and no
-  second C5. `local_host.c` implements the firmware's link API on the
-  display: command lines go to `commands.c` through a stream buffer,
-  RotorHazard bytes as they are, and the scanner's frames/telemetry come
-  back through a ring buffer into `link_rx()`/the parser. `BOARD_HAS_AUDIO`,
+  second C5. `local_host.c` is the transport under the firmware's link
+  (`link_start`, `../firmware/src/proto/link.h`) and boots the scanner
+  with the firmware's own `widscan58_chip_init` and `widscan58_boot`
+  (`boot.c`): command lines go to `commands.c` through a stream buffer,
+  RotorHazard bytes as they are, and the link task hands the scanner's
+  queued frames and replies to `link_rx()`/the parser (`STATUS?` `link`:
+  `local`). `BOARD_HAS_AUDIO`,
   `_RID` and `_PASSTHRU` are 0 (the radio belongs to the scanner; the board
   has a buzzer, not a DAC/amplifier). The display's `.bss` (66 KB) is
   `libdisplay_ui.a`, mapped to PSRAM by `display_extram.lf`; the lap
@@ -349,7 +356,7 @@ pio test -e native                  # host tests (test/test_rid)
   placeholder 16.1 ms (62 fps) at 80 MHz, 31.4 ms at 40; power meter 21.7 /
   32.1 ms; monitor 24.9 / 33.9 ms (below 40 MHz's ~31 ms, the CPU's drawing
   is the limit, not the bus). Pixel data reads back right at 80 MHz
-  (`cyd-lcdtest` and `cydshot.py peek X Y`: G and B; R reads back wrong at
+  (`cydshot.py peek X Y`: G and B; R reads back wrong at
   every clock, a read quirk). The panorama and waterfall (`src/pano.c`) write straight into
   LVGL's draw buffer and invalidate only the columns whose trace moved,
   merged into rectangles by a pixel cost per rectangle (`MERGE_PX`). With a

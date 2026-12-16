@@ -23,6 +23,6 @@ dependencies:
 direct_dependencies:
 - espressif/esp-dsp
 - lvgl/lvgl
-manifest_hash: e8f61f134ea2cf008ccc925b99a600d3de2e8bd2e9d4ecfe32cefd2414c6a856
+manifest_hash: 9a69044cf14792416cd467e902b1152ab74969fef35d6fcdbf1528f579541434
 target: esp32c5
 version: 2.0.0

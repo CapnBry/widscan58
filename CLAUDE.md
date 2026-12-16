@@ -152,12 +152,14 @@ banner goes out on TX at 115200 first). Never `uart_driver_delete` it: that
 gates UART0's clock, the C5 rev 1.0 USB-reset bug above. Wiring and
 Raspberry Pi setup for users: docs/uart-notes.md. `widscan58cli.py` and
 `serial_bridge.py` open ports at 921600 (USB ignores the rate). One port is active at a time
-(`link.c`): input on the other one makes it active, drops the output queued
-for the old one, and the command task drops its partial line and RotorHazard
-write (`STATUS?` `link`: `usb` or `uart`). The 16 KB output queue is the only
+(`link_serial.c`, the transport under `link.c`'s queue and framing): input
+on the other one makes it active, drops the output queued for the old one,
+and the command task drops its partial line and RotorHazard write
+(`STATUS?` `link`: `usb` or `uart`; `local` on a display board running the
+scanner, display/CLAUDE.md). The 16 KB output queue is the only
 output buffer for both: the USB driver keeps a 2 KB TX ring (feeding the
 endpoint) and 512 B RX, the UART driver 512 B RX and no TX ring
-(`uart_write_bytes` goes straight to the FIFO from `link_task`), ~1.4 KB of
+(`uart_write_bytes` goes straight to the FIFO from the link task), ~1.4 KB of
 heap. The pins go through the GPIO matrix in `gpio_out.c`, not
 `uart_set_pin`, which reserves the TX pin (it would read as `x`); RX with no
 pin reads a constant idle line. The UART's interrupt handler is in flash
@@ -175,7 +177,7 @@ once after `SCAN STOP`, the scanner task calls `radio_sleep` (`radio_c5.c`):
 `esp_wifi_stop` (the PHY and its tracking timer off) and the CPU from 240 MHz
 on the PLL to the crystal (48 MHz). USB, the UART, commands and the status LED
 keep working. Any scan, `RAWIQ` or `FFTEVAL` wakes it (`radio_wake`, ~4 ms:
-CPU back, Wi-Fi started as in `main.c`, calibration cache cleared, so the
+CPU back, Wi-Fi started as in `boot.c`, calibration cache cleared, so the
 first rotation recalibrates). `STATUS?` reports `idle` and `wake_us` (the last
 wake-up). Gain, filter and calibration settings may change while idle: the
 radio keeps them for the first tune, and `gain_max` is the value from before
@@ -271,7 +273,7 @@ during the DSP; the capture only waits for what is left of it (none below
 1050 /s (`THROTTLE`; `MAX_ROTATION_HZ`, `scanner.c`): a rotation that ends early waits
 for its 952 µs slot, blocking on a timer (the CPU idles) when at least 100 µs
 are left, so a single LO at `FFT 64` (~0.28 ms hops) reads 1050 /s. The hop
-times in the frames and telemetry leave the wait out. `main.c` clears
+times in the frames and telemetry leave the wait out. `radio/c5/chip_c5.c` clears
 `PCR_CPU_WAIT_MODE_FORCE_ON` so the CPU clock stops in WFI (IDF leaves it set
 on the C5). USB current at 5.23 V, lap timer mode, one seat (2026-10-17, with the cap at 1100 /s):
 99.4 mA unthrottled (~3500 /s), 93.5 mA throttled, 93.3 mA throttled with
@@ -331,7 +333,7 @@ Send these with `tools/widscan58cli.py cmd …` or the UI's Protocol console.
 | `CONFIG?` | `STATUS?` under another name (`CONFIG {…}`), allowed in lap timer mode. In lap timer mode only `PROTOCOL…`, `INFO`, `CONFIG?`, `CONFIG SAVE`, `CONFIG RESET`, `METRICS RSSI\|SNR\|?`, `GAIN …`, `FFT`, `FILTER`, `IQCORR`, `MODE GROUP\|SINGLE`, `LEVELFILTER …`, `PLATEAU…`, `RECAL`, `THROTTLE`, `PHYIDLE…`, `GPIO…` and `SCAN STOP` work; the rest answer `ERR rh_mode` |
 | `LEVELFILTER MEDIAN\|EMA`, `LEVELFILTER?` | Lap timer mode only (`ERR rh_only` otherwise; the query works in both): the seats' level filter. `MEDIAN` (default): the 255 ms running median, as RotorHazard's nodes. `EMA`: a median of 3, then an exponential average with a 2.72 ms time constant at any update rate (its weight comes from each update's interval), as FPVGateC5MK (alpha 0.3 at ~1030 /s). A change resets the seats' levels. Reported as `level_filter` in `STATUS?`/`CONFIG?` |
 | `PLATEAU <codes>`, `PLATEAU?` | Debug, both modes: the lap timer's pass plateau tolerance, 0–31 level codes (0.25 dB each; default 2, 0.5 dB). A pass is timed at the middle of the crossing's first to last update within that many codes of its peak, across dips (RotorHazard's node rule at 0; the plateau code does not run then). Not saved by `CONFIG SAVE`; kept across mode switches until a restart. A change mid-crossing restarts that crossing's plateau from its peak. Reported as `plateau` in `STATUS?`/`CONFIG?` |
-| `GPIO <n> NONE\|LOW\|HIGH\|TX\|RX\|LED\|WS2812`, `GPIO SAVE`, `GPIO RESET`, `GPIO?` | GPIO outputs set at boot, e.g. an antenna switch (Waveshare ESP32-C5-Zero: GPIO26), the host UART's pins (see "Host UART") and the status LEDs (see "Status LEDs"). A change drives the pin at once (`NONE`: back to the reset state, pull-up on); `TX`, `RX`, `LED` and `WS2812` move that role to the pin, and the pin that had it goes back to `NONE`. `GPIO SAVE` makes the settings in effect the boot ones (NVS: outputs in base 3 per GPIO number, 40 per `u64` key `gpio0`, `gpio1`; the UART pins as `u16` key `uart`, erased while they are the defaults; the LED pins as `u16` key `leds`, erased while there are none; `src/gpio_out.c`), applied right after `link_init`. `GPIO?` answers `GPIO {"count":N,"active":"…","saved":"…"}`, one character per GPIO: `-` unused, `L`, `H`, `T` and `R` the UART's TX and RX, `D` the LED, `W` the WS2812, `x` not available (USB, and the flash pins IDF reserves). `GPIO RESET`: the built-in settings at once (no outputs or LEDs, the UART on its default pins) and every key erased. Works in both modes |
+| `GPIO <n> NONE\|LOW\|HIGH\|TX\|RX\|LED\|WS2812`, `GPIO SAVE`, `GPIO RESET`, `GPIO?` | GPIO outputs set at boot, e.g. an antenna switch (Waveshare ESP32-C5-Zero: GPIO26), the host UART's pins (see "Host UART") and the status LEDs (see "Status LEDs"). A change drives the pin at once (`NONE`: back to the reset state, pull-up on); `TX`, `RX`, `LED` and `WS2812` move that role to the pin, and the pin that had it goes back to `NONE`. `GPIO SAVE` makes the settings in effect the boot ones (NVS: outputs in base 3 per GPIO number, 40 per `u64` key `gpio0`, `gpio1`; the UART pins as `u16` key `uart`, erased while they are the defaults; the LED pins as `u16` key `leds`, erased while there are none; `src/gpio_out.c`), applied right after the link starts (`widscan58_boot`, `boot.c`). `GPIO?` answers `GPIO {"count":N,"active":"…","saved":"…"}`, one character per GPIO: `-` unused, `L`, `H`, `T` and `R` the UART's TX and RX, `D` the LED, `W` the WS2812, `x` not available (USB, and the flash pins IDF reserves). `GPIO RESET`: the built-in settings at once (no outputs or LEDs, the UART on its default pins) and every key erased. Works in both modes |
 | `REBOOT` | Restart (USB stays connected). The board comes back silent in lap timer mode; the web UI notices the missing telemetry and switches it back to monitor mode |
 
 ## Lap timer mode

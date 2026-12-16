@@ -62,4 +62,3 @@
 #define BOARD_HAS_AUDIO 0
 #define BOARD_HAS_RID 0
 #define BOARD_HAS_PASSTHRU 0
-#define BOARD_HAS_LCD_TEST 0

@@ -18,11 +18,13 @@
  *   LINK_UART_PORT, LINK_TX_GPIO, LINK_RX_GPIO  the UART to the widscan58
  *   CONSOLE_USB_JTAG             1: the debug console (debug.c) is the
  *                                chip's USB Serial/JTAG, 0: UART0
- *   BOARD_HAS_AUDIO, BOARD_HAS_RID, BOARD_HAS_PASSTHRU, BOARD_HAS_LCD_TEST
+ *   CONSOLE_TASK_PRIO            (optional, default 3) the console task's
+ *                                FreeRTOS priority
+ *   BOARD_HAS_AUDIO, BOARD_HAS_RID, BOARD_HAS_PASSTHRU
  *                                lap callouts (audio.c), the RemoteID
  *                                receiver (rid_radio.c), flashing the
  *                                widscan58 through the display
- *                                (passthru.c), the panel bring-up test
+ *                                (passthru.c)
  * GPL-3.0-or-later. */
 #pragma once
 
@@ -38,10 +40,8 @@
 #error "no board: build with -DBOARD_CYD, -DBOARD_CYDS3, -DBOARD_NICEC5 or -DBOARD_NMCYDC5 (platformio.ini)"
 #endif
 
-/* Big, rarely read state goes where the board can spare it (its
- * board_<name>.h may define BIG_RAM, e.g. the C5's PSRAM). */
-#ifndef BIG_RAM
-#define BIG_RAM
+#ifndef CONSOLE_TASK_PRIO
+#define CONSOLE_TASK_PRIO 3
 #endif
 
 #if (LCD_ALIGN & (LCD_ALIGN - 1)) || LCD_W % LCD_ALIGN || LCD_H % LCD_ALIGN

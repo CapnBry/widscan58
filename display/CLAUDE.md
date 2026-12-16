@@ -114,7 +114,7 @@ list (a missing source shows up as an undefined reference at link time).
 - **NM-CYD-C5** (`nmcyd`, `board_nmcydc5.h`; RockBase): the CYD shape with
   an ESP32-C5HR8, 16 MB flash (the shared 8 MB layout is used), 8 MB PSRAM,
   2.8" 240x320 ST7789 (SCLK 6, MOSI 7, MISO 2, CS 23, DC 24, backlight 25;
-  landscape MADCTL `MY|MV|BGR`, inversion off, the vendor's rotation 3).
+  landscape MADCTL `MY|MV`, inversion off, the vendor's rotation 3).
   XPT2046 resistive touch shares SPI2 (CS 1): `touch_xpt2046.c` with
   `TOUCH_BUS_SHARED=1`, so the LCD driver owns the bus and the touch only
   adds its device. The raw axes are inverted against the display, so the

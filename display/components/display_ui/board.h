@@ -10,6 +10,7 @@
  *   LCD_PCLK_HZ                  panel clock after setup (-D overrides)
  *   LCD_ROTATION                 (drivers that turn in software) 90 or 270
  *   LCD_PIN_*                    the driver's pins
+ *   LCD_PANEL_BGR, LCD_PANEL_INVERT  (ST7789, optional, default 0 and 1)
  *   BL_GPIO, BL_PWM_HZ           backlight (LEDC PWM, high = on)
  *   TOUCH_DRIVER_<name>          which touch_<name>.c reads the touch panel
  *   TOUCH_PIN_*                  its pins

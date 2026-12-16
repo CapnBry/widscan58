@@ -3,7 +3,7 @@
  * demo's library) and turned to landscape with MADCTL MY|MV (rotation 1:
  * the panel's short edge with the USB-C ports on the right). Each board
  * picks its inversion and colour order (LCD_PANEL_INVERT/BGR): the
- * NiceMCU has INVON on and RGB, the NM-CYD-C5 inversion off and BGR.
+ * NiceMCU has INVON on, the NM-CYD-C5 inversion off; both RGB.
  * GPL-3.0-or-later.
  *
  * MISO is the board's (the NM-CYD-C5 shares it with its XPT2046; the

@@ -24,8 +24,6 @@
 #define LCD_PIN_MOSI 7
 #define LCD_PIN_CS 5
 #define LCD_PIN_DC 4
-#define LCD_PANEL_BGR 0
-#define LCD_PANEL_INVERT 1
 /* Tied to the chip's EN: no reset pin, and the panel only resets at
  * power-up. */
 

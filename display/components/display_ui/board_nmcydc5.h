@@ -26,8 +26,6 @@
 #define LCD_PIN_CS 23
 #define LCD_PIN_DC 24
 /* No reset pin: the panel's reset is the board's EN. */
-/* The vendor's TFT_eSPI setup: TFT_INVERSION_OFF and BGR order. */
-#define LCD_PANEL_BGR 1
 #define LCD_PANEL_INVERT 0
 
 #define BL_GPIO 25

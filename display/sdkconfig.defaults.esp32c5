@@ -1,0 +1,56 @@
+# Widscan58 display on the ESP32-C5 boards (NiceMCU C5 2.8IPS, RockBase
+# NM-CYD-C5): 8 MB PSRAM, ST7789 240x320. The scanner runs in this
+# image (WS_HOSTLINK=local; the -sim envs have the simulator instead) and
+# the touchscreen is its main output.
+# Flash size comes from board_build.flash_size (8 MB / 16 MB).
+# GPL-3.0-or-later.
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions-8mb.csv"
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# The scanner (firmware/src): adctrig and the raw I/Q path live in the PHY
+# cert-test archive. Same options as firmware/sdkconfig.defaults.
+CONFIG_ESP_PHY_ENABLE_CERT_TEST=y
+CONFIG_ESP_PHY_DEBUG=y
+# PM stays off: the scan loop runs at 240 MHz and the PHY path was
+# characterised without it (firmware/sdkconfig.defaults).
+# CONFIG_PM_ENABLE is not set
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=4
+# CONFIG_ESP_WIFI_AMPDU_TX_ENABLED is not set
+# CONFIG_ESP_WIFI_AMPDU_RX_ENABLED is not set
+# CONFIG_ESP_WIFI_SOFTAP_SUPPORT is not set
+# CONFIG_ESP_WIFI_ENABLE_WPA3_SAE is not set
+# CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA is not set
+# CONFIG_ESP_WIFI_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_EXTRA_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_RX_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_SLP_IRAM_OPT is not set
+# CONFIG_ESP_PHY_IRAM_OPT is not set
+CONFIG_DSP_MAX_FFT_SIZE_2048=y
+CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
+# The scanner busy-waits on the capture-done bit for up to ~0.4 ms per hop.
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n
+CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y
+# The status LED's RMT code stays in flash (static RAM is tight).
+# CONFIG_RMT_ENCODER_FUNC_IN_IRAM is not set
+# CONFIG_RMT_TX_ISR_HANDLER_IN_IRAM is not set
+# CONFIG_RMT_RX_ISR_HANDLER_IN_IRAM is not set
+
+# LVGL's drawing code in IRAM would crowd the scanner's hot IRAM.
+# CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM is not set
+
+# PSRAM: the display's big state and LVGL's object heap. Plain malloc()
+# prefers PSRAM; the scanner's DSP buffers ask for internal RAM explicitly
+# (psd.c), and the panel's draw buffers are internal DMA (lvport.c).
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+# The display's LVGL objects are many small allocations: keep them in
+# PSRAM, or the scanner has no internal heap left for its DSP buffers.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+# The board's PSRAM is in the package; no test needed at every boot.
+# CONFIG_SPIRAM_MEMTEST is not set

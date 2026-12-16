@@ -1,7 +1,8 @@
 # Widscan58 display
 
 A stand-alone screen for a widscan58: a touch display wired to the ESP32-C5
-board's UART pins shows the scanner without a computer or phone. It has the
+board's UART pins shows the scanner without a computer or phone, and the
+NiceMCU C5 2.8IPS runs the scanner itself, with no second board. It has the
 web UI's three modes, monitor (panorama, waterfall and per-channel levels),
 lap timer (with spoken lap times through the board's speaker connector) and
 power meter, plus a Global screen for the backlight and the widscan58's GPIO
@@ -45,7 +46,7 @@ ILI9341 setup:
 
 A board with a real ILI9341, or an ST7789 that expects the ST7789 sequence,
 can show a mirrored, colour-inverted or shifted picture. The setup is in
-`src/lcd_ili9341.c` (`panel_init`).
+`components/display_ui/lcd_ili9341.c` (`panel_init`).
 
 ### Experimental: 3.5" ESP32-S3 display
 
@@ -58,6 +59,75 @@ the top-left corner. There is no sound output, no RemoteID receiver and no
 flashing of the widscan58 through it, and it has only been run with the
 built-in simulator (`pio run -e cyds3-sim -t upload`). After flashing over
 other firmware, unplug it once: its panel only resets at power-up.
+
+### NiceMCU C5 2.8IPS: a complete widscan58
+
+The **NiceMCU-C5E-DEV_2.8IPS V1.0** is an ESP32-C5HR8 (8 MB flash, 8 MB
+PSRAM) with a 2.8" 240x320 IPS panel (ST7789 on SPI) and a CST816D
+capacitive touch controller. It is a widscan58 in one board: the scanner
+firmware (`../firmware/src`) runs in the same image as the display
+(`WS_HOSTLINK=local`), on the C5's own 5.8 GHz radio, and the touchscreen is
+its main output. There is no link UART and no second C5.
+
+The panel uses the vendor demo's setup (inversion on) turned to landscape
+with MADCTL `MY|MV`, so the USB-C ports are on the right. The touch
+controller is on I2C at 0x15 (SDA 24, SCL 23, INT 1; no reset line). The
+board's RGB LED (GPIO27) and buzzer (GPIO26) are not used yet, and its
+BOOT button (GPIO28) toggles the backlight to 1 % and back; the RemoteID
+receiver and the lap callouts are not in this build (the radio belongs to
+the scanner, and the board has no DAC and amplifier like the CYD's).
+
+The C5's internal RAM below its fixed 128 KB RF capture bank is full, so
+the display's zero-initialized state lives in PSRAM (`display_extram.lf`)
+and the scanner keeps the internal DRAM. The app partition is 4 MB
+(`partitions-8mb.csv`); the flash is 8 MB.
+
+```sh
+pio run -e nicemcu -t upload       # the NiceMCU C5 2.8IPS (scanner + screen)
+pio run -e nicemcu-sim -t upload   # with the built-in simulator, no radio
+```
+
+### RockBase NM-CYD-C5: the CYD with an ESP32-C5
+
+The **NM-CYD-C5** is the standard CYD shape with an ESP32-C5HR8 (16 MB flash,
+8 MB PSRAM), a 2.8" 240x320 ST7789 panel (RGB, inversion off) and an XPT2046
+resistive touch sharing the panel's SPI bus (SCLK 6, MOSI 7, MISO 2; display
+CS 23, DC 24; touch CS 1; backlight 25). Like the NiceMCU it runs the scanner
+and the display in one image (`WS_HOSTLINK=local`), so the touchscreen is the
+scanner's main output. The product page calls the panel capacitive; the fitted
+panel on this board is the resistive XPT2046 in its pinout table.
+
+The panel is landscape with MADCTL `MY|MV` (the vendor's rotation 3), and
+the touch panel's raw axes are **inverted** against the display: the default
+CYD mapping is close but lands taps a button row off. Run the on-screen
+calibration once (four crosshairs 30 px inside the corners); it stores the
+affine in NVS under the `touch` namespace and the driver loads it at boot:
+
+```sh
+python tools/cydshot.py --port COM3 cmd touchcal
+```
+
+Tap each crosshair for about half a second. `touchcal` also works on the CYD
+if its fixed mapping ever needs replacing.
+
+```sh
+pio run -e nmcyd -t upload       # NM-CYD-C5 (scanner + screen)
+pio run -e nmcyd-sim -t upload   # with the built-in simulator, no radio
+```
+
+The shared C5 build uses an 8 MB flash layout (`partitions-8mb.csv`, 4 MB
+app); the NM-CYD-C5's remaining 8 MB is unused. Its native USB Serial/JTAG is
+the console (`COM3` here) and the upload port; `firmware.factory.bin` at
+address 0 is the WSL fallback, as on the NiceMCU.
+
+The board's native USB Serial/JTAG is the console and the upload port, so
+`tools/cydshot.py --port /dev/ttyACM0` (or `COM17` on Windows) works as
+on the ES3C35P. After flashing over other firmware, unplug it once: the
+panel's reset is the chip's EN.
+
+If WSL cannot see the native USB port, build with `pio run -e nicemcu`
+and flash `.pio/build/nicemcu/firmware.factory.bin` at address 0
+with esptool from the host.
 
 ## Wiring
 
@@ -95,6 +165,8 @@ still too loud, also replace the `472` with a `682`, for a gain of 2.
 cd display
 pio run -e cyd -t upload        # the display, for a widscan58 on its UART
 pio run -e cyd-sim -t upload    # with a built-in simulated widscan58, no C5 needed
+pio run -e nicemcu -t upload    # NiceMCU C5 2.8IPS (scanner on the same C5)
+pio run -e nicemcu-sim -t upload # ... with the simulator
 ```
 
 The lap callouts are `voice/voice.bin`, made with `tools/gen_voice.py`

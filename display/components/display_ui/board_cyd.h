@@ -10,7 +10,7 @@
 #define LCD_DRIVER_ILI9341 1
 #define LCD_ALIGN 1
 /* Set up at 40 MHz (TFT_eSPI's rate here), then this: pixel data reads
- * back right at 80 MHz (lcd_selftest). */
+ * back right at 80 MHz (cydshot.py peek). */
 #ifndef LCD_PCLK_HZ
 #define LCD_PCLK_HZ 80000000
 #endif
@@ -38,12 +38,12 @@
 
 /* Connector CN1 (with GND and 3.3 V). The widscan58's own UART is TX
  * GPIO11 / RX GPIO12 on the C5 (D6/D7 on a XIAO ESP32-C5). */
-#define LINK_UART UART_NUM_2
-#ifndef LINK_TX_GPIO
-#define LINK_TX_GPIO 22
+#define HOSTLINK_UART UART_NUM_2
+#ifndef HOSTLINK_TX_GPIO
+#define HOSTLINK_TX_GPIO 22
 #endif
-#ifndef LINK_RX_GPIO
-#define LINK_RX_GPIO 27
+#ifndef HOSTLINK_RX_GPIO
+#define HOSTLINK_RX_GPIO 27
 #endif
 
 #define CONSOLE_USB_JTAG 0
@@ -51,4 +51,3 @@
 #define BOARD_HAS_AUDIO 1
 #define BOARD_HAS_RID 1
 #define BOARD_HAS_PASSTHRU 1
-#define BOARD_HAS_LCD_TEST 1

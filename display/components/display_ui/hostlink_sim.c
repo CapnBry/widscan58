@@ -1,9 +1,9 @@
-/* Simulated widscan58 (WS_SIM): answers the commands the display sends and
+/* The hostlink's simulator backend (WS_HOSTLINK=sim, hostlink_backend.h):
+ * a simulated widscan58. It answers the commands the display sends and
  * streams METRICS and SPECTRUM frames, through the real parser, at about
  * the C5's rates (4 ms hops, spectra every 4th hop). Not a model of the
  * radio: humps for three VTXs, noise, and levels near the real ones.
  * GPL-3.0-or-later. */
-#ifdef WS_SIM
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -17,7 +17,8 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "frames.h"
-#include "link.h"
+#include "hostlink.h"
+#include "hostlink_backend.h"
 #include "model.h"
 #include "parser.h"
 
@@ -60,7 +61,7 @@ static void emit(uint8_t type, const void *payload, uint16_t len) {
     memcpy(buf + 6, payload, len);
     uint32_t crc = esp_rom_crc32_le(0, buf, 6 + len);
     memcpy(buf + 6 + len, &crc, 4);
-    link_rx(buf, 6 + len + 4);
+    hostlink_rx(buf, 6 + len + 4);
 }
 
 static void reply(const char *fmt, ...) {
@@ -70,7 +71,7 @@ static void reply(const char *fmt, ...) {
     int n = vsnprintf(buf, sizeof(buf) - 2, fmt, ap);
     va_end(ap);
     buf[n++] = '\n';
-    link_rx((const uint8_t *)buf, n);
+    hostlink_rx((const uint8_t *)buf, n);
 }
 
 static void plan(void) {
@@ -170,13 +171,13 @@ static void command(const char *line) {
     else reply("OK");
 }
 
-void sim_command(const char *line) {
+static void sim_command(const char *line) {
     char *copy = strdup(line);
     if (xQueueSend(cmdq, &copy, 0) != pdTRUE) free(copy);
 }
 
 /* RotorHazard commands, queued as 0xFF, length, bytes. */
-void sim_bytes(const uint8_t *p, size_t n) {
+static void sim_bytes(const uint8_t *p, size_t n) {
     char *copy = malloc(n + 2);
     copy[0] = (char)0xFF;
     copy[1] = (char)n;
@@ -210,7 +211,7 @@ static void rh_reply(const uint8_t *p, int n) {
     uint8_t buf[20], sum = 0;
     for (int k = 0; k < n; k++) buf[k] = p[k], sum += p[k];
     buf[n] = sum;
-    link_rx(buf, n + 1);
+    hostlink_rx(buf, n + 1);
 }
 
 static void rh_command(const uint8_t *p, int n) {
@@ -356,7 +357,7 @@ static void sim_task(void *arg) {
     }
 }
 
-void sim_start(void) {
+static void sim_start(void) {
     S.gain = 45;
     S.rssi_hz = 5000000;
     S.search_hz = 12000000;
@@ -368,4 +369,10 @@ void sim_start(void) {
     cmdq = xQueueCreate(16, sizeof(char *));
     xTaskCreatePinnedToCore(sim_task, "sim", 4096, NULL, 6, NULL, 0);
 }
-#endif
+
+const hostlink_backend_t hostlink_backend = {
+    .where = "simulator",
+    .init = sim_start,
+    .send = sim_command,
+    .send_bytes = sim_bytes,
+};

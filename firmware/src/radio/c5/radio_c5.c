@@ -489,7 +489,7 @@ void radio_wake(void) {
         esp_clk_tree_enable_src(awake_pll(), false);
         on_xtal = false;
     }
-    /* As at boot (main.c); the PHY comes back from its own init. */
+    /* As at boot (boot.c); the PHY comes back from its own init. */
     esp_wifi_start();
     esp_wifi_set_ps(WIFI_PS_NONE);
     esp_wifi_set_promiscuous(true);

@@ -4,7 +4,7 @@
 #pragma once
 #include <stdint.h>
 
-#include "lap.h"
+#include "lap_ui.h"
 #include "lvgl.h"
 
 typedef struct {

@@ -5,7 +5,7 @@ GPL-3.0-or-later.
 The display (display/, a CYD on the C5's host UART) restarts into a USB-UART
 bridge on its "passthru" console command, puts the C5 in ROM download mode
 (BOOTLOADER, so the C5 must be running our firmware) and follows esptool's
-baud rate changes (display/src/passthru.c). This script builds the
+baud rate changes (display/components/display_ui/passthru.c). This script builds the
 firmware, sends "passthru", then runs esptool on the same open port: opening
 the CYD's port resets it, so the port stays open from the command to the end
 of the flash. The C5 leaves download mode by a watchdog reset; the display

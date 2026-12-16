@@ -6,8 +6,8 @@
 #include <time.h>
 #include <unity.h>
 
-#include "../../src/rid.c"
-#include "../../src/rid_sched.c"
+#include "../../components/display_ui/rid.c"
+#include "../../components/display_ui/rid_sched.c"
 
 void setUp(void) {}
 void tearDown(void) {}

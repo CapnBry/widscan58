@@ -14,10 +14,8 @@
 
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
-#include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_log.h"
-#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -181,85 +179,4 @@ void lcd_reopen(void) {
     io_open(cur_pclk);
 }
 
-/* ---- bring-up test ---- */
-
-static volatile int test_done;
-static void test_cb(void *arg) { test_done = 1; }
-
-static void wait_done(void) {
-    while (!test_done) {
-    }
-    test_done = 0;
-}
-
-void lcd_selftest(void) {
-    /* lcd_init ran already. Panel identity first, at a slow clock. */
-    static const uint32_t clocks[] = {80000000, 40000000, 26666666, 20000000};
-    const int W = LCD_W, H = 8;
-    uint16_t *buf = heap_caps_malloc(W * H * 2, MALLOC_CAP_DMA);
-    uint8_t *rd = heap_caps_malloc(W * H * 3 + 1, MALLOC_CAP_DMA);
-    done_cb = test_cb;
-    esp_lcd_panel_io_del(io);
-    io_open(4000000);
-    uint8_t id[4] = {0};
-    esp_lcd_panel_io_rx_param(io, 0xD3, id, 4);
-    uint8_t mad[2] = {0}, pf[2] = {0};
-    esp_lcd_panel_io_rx_param(io, 0x0B, mad, 2);
-    esp_lcd_panel_io_rx_param(io, 0x0C, pf, 2);
-    uint8_t i1[2] = {0}, i2[2] = {0}, i3[2] = {0}, dd[5] = {0};
-    esp_lcd_panel_io_rx_param(io, 0xDA, i1, 2);
-    esp_lcd_panel_io_rx_param(io, 0xDB, i2, 2);
-    esp_lcd_panel_io_rx_param(io, 0xDC, i3, 2);
-    esp_lcd_panel_io_rx_param(io, 0x04, dd, 5);
-    ESP_LOGI(TAG, "RDID1-3 %02x %02x | %02x %02x | %02x %02x  RDDID %02x %02x %02x %02x %02x", i1[0], i1[1], i2[0], i2[1],
-             i3[0], i3[1], dd[0], dd[1], dd[2], dd[3], dd[4]);
-    ESP_LOGI(TAG, "ID4 %02x %02x %02x %02x  MADCTL %02x %02x  PIXFMT %02x %02x", id[0], id[1], id[2], id[3], mad[0],
-             mad[1], pf[0], pf[1]);
-    for (unsigned c = 0; c < sizeof(clocks) / sizeof(clocks[0]); c++) {
-        esp_lcd_panel_io_del(io);
-        io_open(clocks[c]);
-        /* Full-screen fill time at this clock. */
-        for (int j = 0; j < W * H; j++) buf[j] = 0x1F00; /* swapped 0x001F, blue */
-        int64_t t0 = esp_timer_get_time();
-        for (int y = 0; y < LCD_H; y += H) {
-            lcd_draw(0, y, W - 1, y + H - 1, buf);
-            wait_done();
-        }
-        int64_t t1 = esp_timer_get_time();
-        /* Pseudo-random pattern in the top rows, read back slowly. */
-        uint32_t s = 12345 + c;
-        for (int j = 0; j < W * H; j++) {
-            s = s * 1103515245u + 12345u;
-            buf[j] = (uint16_t)(s >> 16);
-        }
-        lcd_draw(0, 0, W - 1, H - 1, buf);
-        wait_done();
-        esp_lcd_panel_io_del(io);
-        io_open(8000000);
-        int bad = 0, checked = 0;
-        /* Read 40-pixel pieces (the rx_param limit is small). */
-        for (int off = 0; off < W * H; off += 16) {
-            int x = off % W, y = off / W;
-            uint8_t ca[4] = {x >> 8, x & 0xFF, (x + 15) >> 8, (x + 15) & 0xFF};
-            uint8_t ra[4] = {0, y, 0, y};
-            cmd(0x2A, ca, 4);
-            cmd(0x2B, ra, 4);
-            esp_lcd_panel_io_rx_param(io, 0x2E, rd, 16 * 3 + 1);
-            /* R reads back wrong on this panel (a read quirk: the same at
-             * every write clock); G and B, 11 of each pixel's 16 bits across
-             * both bytes, check the writes. */
-            for (int k = 0; k < 16; k++) {
-                uint16_t v = buf[off + k];
-                v = (uint16_t)(v << 8 | v >> 8);
-                const uint8_t *p = rd + 1 + 3 * k;
-                if ((p[1] & 0xFC) != ((v >> 5) & 0x3F) << 2 || (p[2] & 0xF8) != (v & 0x1F) << 3) bad++;
-                checked++;
-            }
-        }
-        ESP_LOGI(TAG, "clock %u kHz: full screen %d us (%.1f fps), G/B readback mismatches %d of %d",
-                 (unsigned)(clocks[c] / 1000), (int)(t1 - t0), 1e6 / (double)(t1 - t0), bad, checked);
-    }
-    free(buf);
-    free(rd);
-}
 #endif /* LCD_DRIVER_ILI9341 */

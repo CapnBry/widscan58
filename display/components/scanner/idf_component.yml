@@ -1,0 +1,6 @@
+dependencies:
+  espressif/esp-dsp:
+    version: "~1.6.0"
+    # The scanner is only built for the ESP32-C5 boards.
+    rules:
+      - if: "target == esp32c5"

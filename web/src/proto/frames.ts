@@ -1,4 +1,4 @@
-// Wire protocol v1. Mirrors firmware/src/proto/frames.h. GPL-3.0-or-later.
+// Wire protocol v1. Mirrors firmware/src/include/frames.h. GPL-3.0-or-later.
 
 export const FRAME_METRICS = 1;
 export const FRAME_SPECTRUM = 2;

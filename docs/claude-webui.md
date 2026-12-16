@@ -38,7 +38,7 @@ Vite + TypeScript, vanilla DOM, Canvas2D; builds to a static bundle.
 - **Transport:** the stream parser (`proto/`) splits text lines from binary
   frames, checks the CRC, resynchronises on the magic and counts resyncs. One
   command is outstanding at a time while streaming. Frame layouts mirror
-  `firmware/src/proto/frames.h` ([claude-firmware.md](claude-firmware.md),
+  `firmware/src/include/frames.h` ([claude-firmware.md](claude-firmware.md),
   "Frames").
 - **Simulator** (`web/src/mock/`): generates the same frames for either
   profile, so the UI runs without hardware; recordings replay through the same

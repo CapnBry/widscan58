@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Screenshots and touch input for the widscan58 display over its USB port
-(the debug console, display/src/debug.c). GPL-3.0-or-later.
+(the debug console, display/components/display_ui/debug.c). GPL-3.0-or-later.
 
   cydshot.py shot out.png           whole screen to a PNG
   cydshot.py swipe l|r|u|d          inject a swipe
@@ -10,6 +10,7 @@
   cydshot.py fakerid N              a frame from each of N made-up aircraft
   cydshot.py bench                  time full-screen redraws (see log)
   cydshot.py log [SECONDS]          print the console (frame rate stats)
+  cydshot.py cmd LINE               send a console command (e.g. touchcal)
 
 Several steps in one run: cydshot.py swipe d -- sleep 0.5 -- shot s.png
 Opening the port resets the board; the steps run once it is up again.
@@ -121,6 +122,9 @@ def main():
             shot(s, st[1] if len(st) > 1 else "shot.png")
         elif st[0] in ("swipe", "tap", "drag", "bench", "peek", "reopen", "fakelaps", "fakerid"):
             s.write((" ".join(st) + "\n").encode())
+            time.sleep(0.3)
+        elif st[0] == "cmd":
+            s.write((" ".join(st[1:]) + "\n").encode())
             time.sleep(0.3)
         elif st[0] == "sleep":
             time.sleep(float(st[1]))

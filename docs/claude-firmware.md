@@ -40,9 +40,12 @@ Both targets pass against IDF 5.5.5.
 ### Slim build
 
 `firmware/CMakeLists.txt` sets `COMPONENTS` to our component (`src`) and
-PlatformIO's `__pio_env`, so only the IDF components that `src/CMakeLists.txt`
-`REQUIRES` (and their dependencies) are built: 47 of 108 on the C5, a clean
-build in ~18 s. A new IDF API needs its component added to `REQUIRES`.
+PlatformIO's `__pio_env`, so only the IDF components that `src` requires
+(and their dependencies) are built: 47 of 108 on the C5, a clean build in
+~18 s. A new IDF API needs its component added to `WIDSCAN58_REQUIRES` in
+`src/widscan58.cmake` (the scanner's build recipe, also used by `display/`),
+or to `src/CMakeLists.txt`'s `REQUIRES` when only `main.c` or the serial link
+(`proto/link_serial.c`) use it.
 
 - Without Bluetooth and 802.15.4 in the build, Wi-Fi coexistence is off.
 - `sdkconfig.defaults` drops SoftAP, WPA3-SAE and OWE (~145 KB of flash): the
@@ -101,8 +104,8 @@ Band-specific values all come from the band profile ([claude-rf.md](claude-rf.md
 
 - `scan` (`scanner.c`, core 0): plan → tune → capture → DSP → frames into the
   output queue. It never blocks on USB.
-- `link` (`link.c`): drains the 16 KB output queue to whichever port is
-  active. A frame that doesn't fit (with headroom for higher-priority ones)
+- `link` (`link.c`): drains the 16 KB output queue to the transport
+  (`link_serial.c`: whichever port is active). A frame that doesn't fit (with headroom for higher-priority ones)
   is dropped and counted (`drops` in telemetry); with no host streaming,
   nothing is queued.
 - `cmd` (`commands.c`): parses command lines and RotorHazard requests. Config
@@ -178,7 +181,7 @@ fixed up digitally (below).
 7. Display spectrum (`SPEC`): the usable span max- or mean-pooled to N bins,
    0.5 dB codes.
 
-### Frames (`proto/frames.h`)
+### Frames (`include/frames.h`)
 
 Host → device: ASCII lines, each answered `OK …` or `ERR <reason>`.
 Device → host: text replies (starting with an ASCII letter) and binary frames
@@ -253,7 +256,7 @@ If a boot step fails, the firmware prints
 `ERR boot <step> <error> heap=… largest=…` every second (once a host has
 sent something) instead of reboot-looping.
 
-`main.c` clears `PCR_CPU_WAIT_MODE_FORCE_ON` so the CPU clock stops in WFI
+`radio/c5/chip_c5.c` clears `PCR_CPU_WAIT_MODE_FORCE_ON` so the CPU clock stops in WFI
 (IDF leaves it set on the C5).
 
 ## Idle (C5)
@@ -266,7 +269,7 @@ sent something) instead of reboot-looping.
 
 USB, the UART, commands and the status LED keep working. Any scan, `RAWIQ` or
 `FFTEVAL` wakes it (`radio_wake`, ~4 ms: CPU back, Wi-Fi started as in
-`main.c`, calibration cache cleared, so the first rotation recalibrates).
+`boot.c`, calibration cache cleared, so the first rotation recalibrates).
 `STATUS?` reports `idle` and `wake_us` (the last wake-up).
 
 - Gain, filter and calibration settings may change while idle: the radio
@@ -295,13 +298,15 @@ and our firmware on the same wires (the ROM's boot banner goes out on TX at
 
 - **Never `uart_driver_delete` it:** that gates UART0's clock, which triggers
   the C5 rev 1.0 USB-reset bug ([claude-flashing.md](claude-flashing.md)).
-- **One port is active at a time** (`link.c`): input on the other one makes it
-  active, drops the output queued for the old one, and the command task drops
-  its partial line and RotorHazard write. `STATUS?` `link`: `usb` or `uart`.
+- **One port is active at a time** (`link_serial.c`, the transport under
+  `link.c`'s queue and framing): input on the other one makes it active, drops
+  the output queued for the old one, and the command task drops its partial
+  line and RotorHazard write. `STATUS?` `link`: `usb` or `uart`; `local` on a
+  display board running the scanner ([../display/CLAUDE.md](../display/CLAUDE.md)).
 - **Buffers:** the 16 KB output queue is the only output buffer for both. The
   USB driver keeps a 2 KB TX ring (feeding the endpoint) and 512 B RX; the
   UART driver 512 B RX and no TX ring (`uart_write_bytes` goes straight to
-  the FIFO from `link_task`), ~1.4 KB of heap. ~330 B of static RAM below the
+  the FIFO from the link task), ~1.4 KB of heap. ~330 B of static RAM below the
   RF dump bank.
 - **Pins** go through the GPIO matrix in `gpio_out.c`, not `uart_set_pin`,
   which reserves the TX pin (it would read as `x` in `GPIO?`). RX with no pin
@@ -323,7 +328,8 @@ and our firmware on the same wires (the ROM's boot banner goes out on TX at
 an antenna switch (Waveshare ESP32-C5-Zero: GPIO26), the host UART's pins and
 the status LEDs. Command syntax in [claude-cli.md](claude-cli.md).
 
-NVS layout written by `GPIO SAVE` (applied right after `link_init`):
+NVS layout written by `GPIO SAVE` (applied right after the link starts,
+`widscan58_boot` in `boot.c`):
 
 - Outputs in base 3 per GPIO number, 40 per `u64` key: `gpio0`, `gpio1`.
 - The UART pins as `u16` key `uart`, erased while they are the defaults.

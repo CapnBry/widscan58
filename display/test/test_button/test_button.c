@@ -1,8 +1,8 @@
-/* Host tests for the push button's debounce (src/debounce.c).
+/* Host tests for the push button's debounce (components/display_ui/debounce.c).
  * pio test -e native. GPL-3.0-or-later. */
 #include <unity.h>
 
-#include "../../src/debounce.c"
+#include "../../components/display_ui/debounce.c"
 
 void setUp(void) {}
 void tearDown(void) {}

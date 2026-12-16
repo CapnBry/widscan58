@@ -13,9 +13,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "host.h"
-#include "lap.h"
+#include "lap_ui.h"
 #include "lcd.h"
-#include "link.h"
+#include "hostlink.h"
 #include "lvgl.h"
 #include "lvport.h"
 #include "model.h"
@@ -23,6 +23,7 @@
 #include "passthru.h"
 #include "rid_radio.h"
 #include "settings.h"
+#include "touch_cal.h"
 #include "ui.h"
 
 static const char *TAG = "main";
@@ -31,6 +32,7 @@ static const char *TAG = "main";
 #define STATS_MS 2000
 
 static void ui_task(void *arg) {
+    touch_cal_boot(); /* a board that needs it and has no calibration yet */
     TickType_t wake = xTaskGetTickCount();
     uint32_t t_stats = now_ms(), frames = 0, prev_bytes = 0, prev_rects = 0, prev_flush = 0, prev_polls = 0;
     pano_stats_t prev = pano_stats;
@@ -38,7 +40,7 @@ static void ui_task(void *arg) {
     uint32_t refr_max = 0;
     bool lit = false;
     for (;;) {
-        debug_poll();
+        if (debug_poll()) wake = xTaskGetTickCount(); /* held, e.g. touchcal */
         button_poll();
         int64_t t0 = esp_timer_get_time();
         ui_update();
@@ -87,19 +89,9 @@ static void ui_task(void *arg) {
 }
 
 void app_main(void) {
-#if defined(WS_LCD_TEST) && BOARD_HAS_LCD_TEST
-    lcd_init(40000000, LCD_W * 8, NULL, NULL);
-    lcd_backlight(true);
-    for (;;) {
-        lcd_selftest();
-        vTaskDelay(pdMS_TO_TICKS(3000));
+    if (hostlink_has_passthru() && passthru_requested()) {
+        hostlink_passthru_run(); /* does not return */
     }
-#endif
-#ifndef WS_SIM
-    if (passthru_requested()) {
-        passthru_run(); /* does not return */
-    }
-#endif
     debug_init(); /* first: the console's clock (debug.c) */
     ESP_LOGI(TAG, "%s, %dx%d", BOARD_NAME, LCD_W, LCD_H);
     settings_load();
@@ -107,15 +99,18 @@ void app_main(void) {
                        * off until the UI starts them (rid_poll) */
     rid_radio_config(g_set.rid_ble_pct, g_set.rid_lock);
     model_init();
-    lap_init();
+    lap_ui_init();
     audio_init();
     lcd_brightness(g_set.backlight); /* applied once lcd_init (lvport) lights it */
     lvport_init();
     button_init();
     ui_init();
-    link_init(); /* before the host task sends anything */
+    hostlink_init(); /* before the host task sends anything */
     host_init();
     ESP_LOGI(TAG, "up, heap %u (largest %u)", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-    xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, 4, NULL, 1);
+    /* Single-core C5: the last core (core 1 on the CYD). */
+    xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, 4, NULL, portNUM_PROCESSORS - 1);
+    /* Last: the local scanner's scan task rarely yields (firmware/src/main.c). */
+    hostlink_start();
 }

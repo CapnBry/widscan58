@@ -1,0 +1,15 @@
+# The display_ui component's zero-initialized state in PSRAM on the C5
+# (the board's scanner keeps the internal DRAM below its fixed 128 KB RF
+# capture bank). Only .bss/COMMON move; .data needs its flash load copy and
+# stays internal.
+# GPL-3.0-or-later.
+
+[scheme:widscan58_display_extram]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:widscan58_display]
+archive: libdisplay_ui.a
+entries:
+    * (widscan58_display_extram)

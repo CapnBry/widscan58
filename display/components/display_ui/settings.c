@@ -4,7 +4,7 @@
 #include <string.h>
 
 #include "board.h"
-#include "lap.h"
+#include "lap_ui.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "rid_sched.h"

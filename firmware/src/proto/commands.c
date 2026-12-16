@@ -250,7 +250,7 @@ static void send_status(const char *keyword) {
               c.ema_ms, c.clear_ms, (double)c.signal_snr_db, c.avg_shift, c.spec_every,
               c.spec_bins, c.spec_span_hz, c.spec_detector, psd_fft_name((psd_fft_t)c.fft_type),
               rh_get_plateau(), c.max_rotation_hz, c.phy_idle, c.phy_idle_min_us,
-              idle, wake_us, link_port() == LINK_UART ? "uart" : "usb");
+              idle, wake_us, link_port_name());
     for (unsigned j = 0; j < plan.nhops; j++) {
         const plan_hop_t *h = &plan.hop[j];
         reply_add("%s{\"lo_khz\":%" PRIu32 ",\"ch\":[", j ? "," : "", h->lo_khz);

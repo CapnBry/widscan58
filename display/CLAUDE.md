@@ -1,59 +1,86 @@
 # Widscan58 display: developer notes
 
 Technical reference for `display/`: a stand-alone display for a widscan58 on
-an ESP32 "Cheap Yellow Display" (ESP32-2432S028R) or, in progress, an
-LCDwiki 3.5" ESP32-S3 display (ES3C35P). The user-facing
+an ESP32 "Cheap Yellow Display" (ESP32-2432S028R), an LCDwiki 3.5"
+ESP32-S3 display (ES3C35P), or a NiceMCU C5 2.8IPS (a complete
+widscan58: the scanner runs in the same image). The user-facing
 description is in [README.md](README.md); the widscan58 itself (firmware,
 protocol, web UI) is in [../CLAUDE.md](../CLAUDE.md).
 
 | Path | What |
 |---|---|
-| `src/` | The firmware: screens (`ui*.c`), host protocol (`host.c`, `link.c`), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), simulator (`sim.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). |
+| `src/main.c` | `app_main`: the display's boot order, then `hostlink_start` (the scan task on the C5 boards). |
+| `components/display_ui/` | The display: screens (`ui*.c`), host protocol (`host.c`, `hostlink.c` and one backend, see "Link backends"), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). Built as `libdisplay_ui.a` so its `.bss` can go to PSRAM as a whole on the C5 (`display_extram.lf`). |
+| `components/scanner/` | The C5 boards' scanner: `../firmware/src` as a local component built from the firmware's own recipe (`../firmware/src/widscan58.cmake`: sources, `sram_guard.ld`, the PHY wraps; not `main.c`, the serial link transport or `hot_iram.lf`). Only the C5 boards' `WS_HOSTLINK=local` builds compile it. Its public headers are `../firmware/src/include` (`widscan58.h`: boot, start, link transport; `frames.h`). |
 | `test/` | Host tests (`pio test -e native`): RemoteID parsing, decoding, the aircraft list and the radio time slices; the button's debounce. |
-| `tools/cydshot.py` | Screenshots and injected touch over the CYD's USB port (see below). |
+| `tools/cydshot.py` | Screenshots and injected touch over the board's console (the CYD's CH340, or native USB on the S3/NiceMCU; see below). |
 | `tools/gen_voice.py` | Makes the lap callout clips with a TTS model on OpenRouter (`OPENROUTER_API_KEY`); see "Lap callouts". |
-| `../tools/displayflash.py` | Builds and flashes the C5 through the display's USB port (`src/passthru.c`); see "Flashing the C5 through the display". |
+| `../tools/displayflash.py` | Builds and flashes the C5 through the display's USB port (`components/display_ui/passthru.c`); see "Flashing the C5 through the display". |
 | `voice/` | The callout clips (`voice.bin`, tracked) and the paid API's cached replies (`cache/`, not tracked). |
 
 `display/` is its own PlatformIO + ESP-IDF 5.5.5 project (the same pioarduino
 platform as `firmware/`) for an ESP32-2432S028R (`cyd`: 320x240 in landscape,
 XPT2046 touch) and an ES3C35P (`cyds3`: 480x320, see "Boards"). It drives the widscan58 over the C5's host UART as
-the web UI does over USB (`src/host.c`: `INFO` until it answers, then the
+the web UI does over USB (`components/display_ui/host.c`: `INFO` until it answers, then the
 mode's setup: `PROTOCOL MONITOR|RH`, the stored `CHANNELS`, `MODE`, `GAIN`,
 monitor mode's `SPEC 2 96` (twice the device's default spectrum rate in
 fewer bins, still finer than a panorama column: ~24.5 full-band updates/s
 with R1-R8 at the same ~35 KB/s link load), and power meter mode's scan from `../web/src/model/power.ts`). The only shared
-file is `../firmware/src/proto/frames.h`, on the include path, not copied;
-`src/power.c` repeats the web UI's `CALIBRATION` (`../web/src/model/power.ts`; keep them in step).
+file is `../firmware/src/include/frames.h`, on the include path, not copied;
+`components/display_ui/power.c` repeats the web UI's `CALIBRATION` (`../web/src/model/power.ts`; keep them in step).
 
 ```sh
 cd display
 pio run -e cyd -t upload            # the real thing (UART to a C5)
-pio run -e cyd-sim -t upload        # built-in simulated widscan58 (src/sim.c), no C5 needed
-pio run -e cyd-lcdtest -t upload    # panel bring-up: write speed and readback per SPI clock
+pio run -e cyd-sim -t upload        # built-in simulated widscan58 (components/display_ui/hostlink_sim.c), no C5 needed
 pio run -e cyds3-sim -t upload      # ES3C35P with the simulator (cyds3: the UART, untested)
+pio run -e nicemcu -t upload        # NiceMCU C5 2.8IPS: scanner in the same image
+pio run -e nicemcu-sim -t upload    # ... with the built-in simulator
 tools/cydshot.py shot out.png       # screenshot over USB; also swipe l|r|u|d, tap X Y, drag X0 Y0 X1 Y1, bench, peek X Y, reopen, log [s], fakelaps, fakerid N
 tools/cydshot.py --port /dev/ttyACM0 shot out.png   # the same on the ES3C35P (its USB Serial/JTAG)
 pio test -e native                  # host tests (test/test_rid, test/test_button)
 ```
 
-- **Boards** (`src/board.h`): each board is a header, `board_<name>.h`,
+- **Link backends** (`components/display_ui/hostlink_backend.h`): where the
+  widscan58 is, one per image, picked by the build property `WS_HOSTLINK`
+  (each env's `board_build.cmake_extra_args = -DWS_HOSTLINK=…`, set as a
+  build property in `CMakeLists.txt`, so `display_ui`'s requirements can
+  follow it: IDF resolves them in script mode, where only build properties
+  are visible). `uart` (the default): `hostlink_uart.c`, the board's
+  `HOSTLINK_UART` and pins; `sim`: `hostlink_sim.c`, the simulator; `local`:
+  `hostlink_local.c`, the scanner in this image (ESP32-C5 only; it alone
+  requires the `scanner` component, with its `sram_guard.ld` and PHY
+  wraps). `display_ui/CMakeLists.txt` builds that one file of the three.
+  The backend gives `hostlink.c` its init, start (last in `app_main`),
+  command line and raw bytes, the text shown while searching
+  (`hostlink_where`) and passthrough flashing (`passthru_run`, UART only:
+  only that backend references it, so the others leave out its buffers).
+  No backend `#if`s in shared code.
+
+PlatformIO reconfigures CMake only when the project's own `CMakeLists.txt` or
+`sdkconfig*` change: after editing a component's `CMakeLists.txt`
+(`components/*/`), `touch CMakeLists.txt`, or the build keeps the old source
+list (a missing source shows up as an undefined reference at link time).
+
+- **Boards** (`components/display_ui/board.h`): each board is a header, `board_<name>.h`,
   picked by its `-DBOARD_<NAME>` in `platformio.ini` (one section per board,
   `[cyd]`, `[cyds3]`, with its envs). It sets the screen size (`LCD_W`,
   `LCD_H`, landscape), which panel and touch driver to build
   (`LCD_DRIVER_<name>` → `lcd_<name>.c`, `TOUCH_DRIVER_<name>` →
   `touch_<name>.c`; every driver file is compiled, empty unless picked), the
   pins, the draw window alignment (`LCD_ALIGN`, a rounder in `lvport.c`),
-  LVGL's buffer rows, the link's UART and pins, where the debug console is
+  LVGL's buffer rows, the link's UART and pins (only boards with a UART
+  env; the C5 boards have none), where the debug console is
   (`CONSOLE_USB_JTAG`), and the features it has (`BOARD_HAS_AUDIO`, `_RID`,
-  `_PASSTHRU`, `_LCD_TEST`; without one, `audio.c`, `rid_radio.c` and
+  `_PASSTHRU`; without one, `audio.c`, `rid_radio.c` and
   `passthru.c` build as stubs, the Global screen has no RemoteID checkbox and
   `rid_on` loads as 0). `board.h` lists every define. The interfaces are
   `lcd.h` (`lcd_init`, `lcd_draw`, `lcd_reopen`, `lcd_peek`; the backlight in
   `backlight.c`, LEDC on `BL_GPIO`) and `touch.h` (`touch_read` in screen
-  coordinates). Components: `src/CMakeLists.txt` adds each board's by
-  `IDF_TARGET` (requirements are resolved before Kconfig is read, so they
-  can't follow `CONFIG_` values); Kconfig in `sdkconfig.defaults` (every
+  coordinates). Components: the display is `components/display_ui` (its CMakeLists adds
+  each board's by `IDF_TARGET`; requirements are resolved before Kconfig is
+  read, so they can't follow `CONFIG_` values), the scanner is
+  `components/scanner`; Kconfig in `sdkconfig.defaults` (every
   board) and `sdkconfig.defaults.<target>` (ESP-IDF loads both; the CYD's
   generated sdkconfig came out identical after the split, 2026-11-14), the
   component lock per target (`dependencies.lock.<target>`). A new board:
@@ -62,6 +89,53 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   and `LCD_H`: monitor mode (`pano.c`, `WF_H` a fraction of `LCD_H`, tag
   sizes and fonts by `LCD_H`) fills the screen; the other screens still have
   the CYD's 320x240 geometry and sit at the top left of a larger screen.
+- **NiceMCU C5 2.8IPS** (`nicemcu`, `board_nicec5.h`): ESP32-C5HR8, 8 MB
+  flash and 8 MB PSRAM, 2.8" 240x320 ST7789 on SPI (SCLK 6, MOSI 7, CS 5,
+  DC 4, backlight 25; landscape MADCTL `MY|MV`, inversion on), CST816D
+  capacitive touch on I2C (SDA 24, SCL 23, INT 1, address 0x15; no reset
+  line; `touch_cst816d.c`), native USB Serial/JTAG console. **It is a
+  complete widscan58:** the scanner (`components/scanner`, `../firmware/src`)
+  runs in the same image (`WS_HOSTLINK=local`), so there is no link UART and no
+  second C5. `hostlink_local.c` is the transport under the firmware's link
+  (`link_start`, `../firmware/src/include/widscan58.h`) and boots the scanner
+  with the firmware's own `widscan58_chip_init` and `widscan58_boot`
+  (`boot.c`): command lines go to `commands.c` through a stream buffer,
+  RotorHazard bytes as they are, and the link task hands the scanner's
+  queued frames and replies to `hostlink_rx()`/the parser (`STATUS?` `link`:
+  `local`). `BOARD_HAS_AUDIO`,
+  `_RID` and `_PASSTHRU` are 0 (the radio belongs to the scanner; the board
+  has a buzzer, not a DAC/amplifier). The display's `.bss` (66 KB) is
+  `libdisplay_ui.a`, mapped to PSRAM by `display_extram.lf`; the lap
+  screen's `.data` (5.6 KB) stays internal, where the Wi-Fi libraries' BSS
+  moving to PSRAM (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`) leaves
+  room. The scanner's internal DRAM ends at the fixed 128 KB RF capture
+  bank (`sram_guard.ld` fails the link if it grows into it). `nicemcu-sim`
+  is the same board with the simulator instead of the scanner, and without
+  the scanner component: ~266 KB of internal heap free after boot against
+  ~11 KB with the scanner.
+- **NM-CYD-C5** (`nmcyd`, `board_nmcydc5.h`; RockBase): the CYD shape with
+  an ESP32-C5HR8, 16 MB flash (the shared 8 MB layout is used), 8 MB PSRAM,
+  2.8" 240x320 ST7789 (SCLK 6, MOSI 7, MISO 2, CS 23, DC 24, backlight 25;
+  landscape MADCTL `MY|MV`, inversion off, the vendor's rotation 3).
+  XPT2046 resistive touch shares SPI2 (CS 1): `touch_xpt2046.c` with
+  `TOUCH_BUS_SHARED=1`, so the LCD driver owns the bus and the touch only
+  adds its device. The raw axes are inverted against the display, so the
+  CYD's fixed ranges don't fit: with no calibration stored (first boot, or
+  NVS erased) the UI task calibrates before its first frame
+  (`TOUCH_CAL_AT_BOOT`, `touch_cal_boot`), again until it works; the
+  console's `touchcal` runs it at any time (on the UI task, `debug_poll`).
+  `touch_cal.c` shows an LVGL screen of its own ("Touch calibration" in the
+  middle, the step, a crosshair 30 px inside each corner from `LCD_W`/
+  `LCD_H`), refreshed by itself while LVGL's timers and input stay
+  stopped, then the UI's screen back, redrawn whole. A press ends after
+  100 ms without a reading (the panel drops out mid-press); a reading
+  within 500 raw units of an earlier point is a double tap ("Double tap
+  ignored", the same crosshair stays); a set whose points sit over 12 px
+  from their fit is refused (good sets: ~4 px; a double tap that got
+  through: 150+). The affine goes to NVS (the `touch` namespace, `cal`;
+  `touch_xpt2046.h`); `touch_read` uses it when present. It is a
+  complete widscan58 like the NiceMCU (`WS_HOSTLINK=local`, `nmcyd-sim` for
+  the simulator), with `BOARD_HAS_AUDIO`/`_RID`/`_PASSTHRU` 0.
 - **ES3C35P** (`cyds3`, `board_cyds3.h`;
   https://www.lcdwiki.com/3.5inch_ESP32-S3_Display): ESP32-S3 N16R8 (16 MB
   flash, 8 MB octal PSRAM, off for now), native USB Serial/JTAG (the console
@@ -104,8 +178,8 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   C5's TX (GPIO11, D6), GND to GND, 921600 baud. GPIO21 is the backlight and
   GPIO1/3 are the CH340's, so CN1 is what is left. The CYD's 3.3V pin can
   power a XIAO through its 3V3 pin only while the XIAO's USB is unplugged
-  (two regulators in parallel otherwise). Pins: `LINK_TX_GPIO`/`LINK_RX_GPIO`
-  (`src/board_cyd.h`).
+  (two regulators in parallel otherwise). Pins: `HOSTLINK_TX_GPIO`/`HOSTLINK_RX_GPIO`
+  (`components/display_ui/board_cyd.h`).
 - **UI:** swipe left/right cycles monitor, lap timer, power meter,
   RemoteID (only while its receiver is on) and Global (a mode overlay
   shows 0.7 s; swipes work while it shows), swipe down opens the
@@ -118,7 +192,7 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   C5 and RotorHazard use them; −/+ one code, Now: the last second's
   average; live level, peak, passes and a level graph with the thresholds;
   also opened by tapping the pilot's channel on the lap timer screen, and
-  then Back returns there). Swipes are detected in `src/lvport.c`, not by
+  then Back returns there). Swipes are detected in `components/display_ui/lvport.c`, not by
   LVGL (whose gesture restarts on any read that moves under its minimum
   speed and ends at a release, so most swipes on this resistive panel
   failed): 40 px along one axis and twice the other, from any point of the
@@ -132,13 +206,13 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   stays visible for a while after it ends (~6 dB/s at the default SPEC,
   ~24 dB/s at `SPEC 1`); no float maths. The graph ends at the top of the
   highest value tag; the tags (square) sit on the background below it.
-  Settings are in NVS (`src/settings.c`: blob `set`, a
+  Settings are in NVS (`components/display_ui/settings.c`: blob `set`, a
   version byte (0) and `settings_t`; any other version or size is ignored,
   the defaults instead, so a change to `settings_t` bumps the version;
   thresholds `lapthr`,
-  `src/lap.c`); the lap timer gain is the device's own (`GAIN MANUAL`,
+  `components/display_ui/lap_ui.c`); the lap timer gain is the device's own (`GAIN MANUAL`,
   `CONFIG SAVE`). Lap timer mode has no seats on 2.4 GHz and says so.
-- **Global screen** (`src/ui_global.c`; "Global settings" in its title
+- **Global screen** (`components/display_ui/ui_global.c`; "Global settings" in its title
   and the overlay): in the swipe cycle between power meter and monitor;
   it leaves the widscan58 in the mode it was in. The display boots into
   the screen last shown: Global, RemoteID (while its receiver is on) or a
@@ -158,10 +232,11 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   lap timer mode idles only if it was set up for there (checked once with
   a build booting so, 2026-11-14). The simulator stops too and sends
   telemetry only. Backlight 5-100 %
-  (LEDC PWM on GPIO21, `lcd_brightness`; `g_set.backlight`; the BOOT
-  button, GPIO0 (`BUTTON_GPIO`, `src/button.c`), toggles it to 1 % and back,
+  (LEDC PWM on `BL_GPIO`, GPIO21 on the CYD, 25 on the C5 boards; `lcd_brightness`; `g_set.backlight`; the BOOT
+  button (`BUTTON_GPIO`: GPIO0 on the CYD, GPIO28 on the C5 boards;
+  `components/display_ui/button.c`) toggles it to 1 % and back,
   not saved: `lcd_dim`, cleared by a restart or a new level; debounced in
-  the UI loop, a level counts after 30 ms unchanged, `src/debounce.c`,
+  the UI loop, a level counts after 30 ms unchanged, `components/display_ui/debounce.c`,
   host-tested) and GPIO config: the web UI's GPIO dialog, 5 pins a page, on a
   copy of `GPIO?` (`M.gpio`). OK sends `GPIO <n> …` for each changed pin, then
   `GPIO SAVE` and `GPIO?` (`host_request_gpio`); Cancel and Back drop the
@@ -170,8 +245,8 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   and Defaults never sends `GPIO RESET`, which would move them. The
   simulator answers `GPIO` as a C5. Below it, the RemoteID receiver
   checkbox (`g_set.rid_on`).
-- **RemoteID receiver** (`src/rid.c`, `src/rid_sched.c`, `src/rid_radio.c`,
-  `src/ui_rid.c`; `g_set.rid_on`, `rid_ble_pct`, `rid_lock`): ASTM F3411 / EN 4709-002 broadcasts from the CYD's own
+- **RemoteID receiver** (`components/display_ui/`: `rid.c`, `rid_sched.c`, `rid_radio.c`,
+  `ui_rid.c`; `g_set.rid_on`, `rid_ble_pct`, `rid_lock`): ASTM F3411 / EN 4709-002 broadcasts from the CYD's own
   ESP32, independent of the widscan58. Wi-Fi beacons and NAN action frames
   on channel 6 (promiscuous, management frames) and Bluetooth 4 legacy
   advertisements (service data 0xFFFA; ESP32 has no BT5 long range), one
@@ -234,9 +309,9 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   frames/s) and lap timer polling unchanged with the radios running. No
   Wi-Fi RemoteID transmitter was at hand: beacon and NAN parsing are
   host-tested only.
-- **Lap timer mode** (`src/host.c`, `src/lap.c`, `src/ui_lap.c`): the display
+- **Lap timer mode** (`components/display_ui/`: `host.c`, `lap_ui.c`, `ui_lap.c`): the display
   is the RotorHazard server: `PROTOCOL RH`, then the link goes raw
-  (`link_set_raw`: RotorHazard's replies have no framing; our text commands
+  (`hostlink_set_raw`: RotorHazard's replies have no framing; our text commands
   still work), the seats get the plan's frequencies in order and the
   thresholds, and every 50 ms (`LAP_POLL_MS`) each seat is selected and read
   with `READ_LAP_STATS` (0x05: pass stats and extremums in one reply).
@@ -270,14 +345,14 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   meter mode set up again 3 times a second after lap timer mode).
   LVGL 8.3 (component manager); screens must not have
   `LV_OBJ_FLAG_GESTURE_BUBBLE`, or LVGL sends no gesture at all.
-- **Lap callouts** (`src/audio.c`): each lap of the pilot's seat is said
+- **Lap callouts** (`components/display_ui/audio.c`): each lap of the pilot's seat is said
   to 0.1 s ("twenty three point nine", up to 999.9 s) through the speaker
   connector: GPIO26 is DAC channel 2, into the board's amplifier;
   `dac_continuous` (I2S0's DMA) at 16 kHz from the APLL (the default clock
   goes no lower than 19.6 kHz). A new lap replaces one still waiting. The
   words are 30 clips (zero to nineteen, twenty to ninety, hundred, point;
   `voice/voice.bin`, 276 KB of 8-bit PCM, `EMBED_FILES`, tracked, so a
-  build needs no API key; table in `src/voice_clips.h`), made by
+  build needs no API key; table in `components/display_ui/voice_clips.h`), made by
   `tools/gen_voice.py` with Gemini TTS on OpenRouter (voice Leda, each
   clip trimmed to the speech at −32 dB, no padding, no gap between
   words). `--instructions` (delivery text, cached separately) and
@@ -318,13 +393,13 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   (320x20 while the RemoteID receiver is on: monitor full redraw 25.8 ms
   instead of 21.8, live updates unchanged).
   The panel setup runs at 40 MHz (TFT_eSPI's rate here), then the bus at
-  80 MHz (`LCD_PCLK_HZ`, `src/board_cyd.h`; `-DLCD_PCLK_HZ=40000000` for 40).
+  80 MHz (`LCD_PCLK_HZ`, `components/display_ui/board_cyd.h`; `-DLCD_PCLK_HZ=40000000` for 40).
   Full-screen redraws (`cydshot.py bench`), 2026-11-11: lap timer
   placeholder 16.1 ms (62 fps) at 80 MHz, 31.4 ms at 40; power meter 21.7 /
   32.1 ms; monitor 24.9 / 33.9 ms (below 40 MHz's ~31 ms, the CPU's drawing
   is the limit, not the bus). Pixel data reads back right at 80 MHz
-  (`cyd-lcdtest` and `cydshot.py peek X Y`: G and B; R reads back wrong at
-  every clock, a read quirk). The panorama and waterfall (`src/pano.c`) write straight into
+  (`cydshot.py peek X Y`: G and B; R reads back wrong at
+  every clock, a read quirk). The panorama and waterfall (`components/display_ui/pano.c`) write straight into
   LVGL's draw buffer and invalidate only the columns whose trace moved,
   merged into rectangles by a pixel cost per rectangle (`MERGE_PX`). With a
   C5 on the UART (R1-R8, 4 LOs, 2026-11-11; the simulator measures the
@@ -367,7 +442,7 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   split). PM's IRAM fits only just: the run time stats on top overflowed
   it by 1.8 KB (`CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH` made room for
   a measuring build).
-- **Panel setup** (CYD: `src/lcd_ili9341.c`, `panel_init`): byte for byte what TFT_eSPI
+- **Panel setup** (CYD: `components/display_ui/lcd_ili9341.c`, `panel_init`): byte for byte what TFT_eSPI
   sends with the ASCII-Aquarium sketch's flags (ILI9341_2_DRIVER,
   TFT_INVERSION_ON, `setRotation(1)`), known to work on this board. Its ID
   registers read like an ST7789 (RDID3 0x52), but ST7789 sequences and
@@ -379,7 +454,7 @@ pio test -e native                  # host tests (test/test_rid, test/test_butto
   TFT_eSPI sequence come the ST7789 analog and gamma values from TFT_eSPI's
   ST7789_Init.h, nothing that changes orientation or colours. Touch is the
   XPT2046 library's rotation-1 mapping, as in that sketch.
-- **Flashing the C5 through the display** (`src/passthru.c`,
+- **Flashing the C5 through the display** (`components/display_ui/passthru.c`,
   `../tools/displayflash.py`, run with `~/.platformio/penv/bin/python`): the console's `passthru` sets a flag in RTC
   no-init memory and restarts the CYD (the CH340 stays enumerated, so the
   PC's port stays open) into a bridge: it sends the C5 `PROTOCOL MONITOR`

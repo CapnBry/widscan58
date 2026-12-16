@@ -49,12 +49,12 @@
 
 /* The 4-pin serial socket's UART0 pins (the console is on USB). Silicon:
  * U0TXD 43, U0RXD 44 (the vendor's pin table has them swapped). */
-#define LINK_UART UART_NUM_1
-#ifndef LINK_TX_GPIO
-#define LINK_TX_GPIO 43
+#define HOSTLINK_UART UART_NUM_1
+#ifndef HOSTLINK_TX_GPIO
+#define HOSTLINK_TX_GPIO 43
 #endif
-#ifndef LINK_RX_GPIO
-#define LINK_RX_GPIO 44
+#ifndef HOSTLINK_RX_GPIO
+#define HOSTLINK_RX_GPIO 44
 #endif
 
 #define CONSOLE_USB_JTAG 1
@@ -62,4 +62,3 @@
 #define BOARD_HAS_AUDIO 0
 #define BOARD_HAS_RID 0
 #define BOARD_HAS_PASSTHRU 0
-#define BOARD_HAS_LCD_TEST 0

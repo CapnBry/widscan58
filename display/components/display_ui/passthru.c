@@ -36,7 +36,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lcd.h"
-#include "link.h"
+#include "hostlink.h"
 #include "lvgl.h"
 #include "lvport.h"
 #include "theme.h"
@@ -227,8 +227,8 @@ void passthru_run(void) {
     lcd_backlight(true);
 
     install(PC, CONSOLE_BAUD, -1, -1);
-    install(DEV, LINK_BAUD, LINK_TX_GPIO, LINK_RX_GPIO);
-    gpio_pullup_en(LINK_RX_GPIO);
+    install(DEV, HOSTLINK_BAUD, HOSTLINK_TX_GPIO, HOSTLINK_RX_GPIO);
+    gpio_pullup_en(HOSTLINK_RX_GPIO);
     bool dl = enter_download();
     char line[64];
     snprintf(line, sizeof(line), "\npassthru: ready %s\n", dl ? "download" : "no-banner");

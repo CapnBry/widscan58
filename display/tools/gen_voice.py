@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # GPL-3.0-or-later.
 """Generate the lap timer's spoken lap times (display/voice/voice.bin and
-display/src/voice_clips.h) with a text-to-speech model on OpenRouter.
+display/components/display_ui/voice_clips.h) with a text-to-speech model on OpenRouter.
 
 A lap time is said word by word from 30 clips: "zero" to "nineteen",
 "twenty" to "ninety", "hundred" and "point" (src/audio.c puts them together):

@@ -238,5 +238,4 @@ void lcd_peek(int x, int y, int n, uint8_t *g6, uint8_t *b5) {
     ESP_LOGW(TAG, "peek: not supported on the ST77922");
 }
 
-void lcd_selftest(void) {}
 #endif /* LCD_DRIVER_ST77922 */

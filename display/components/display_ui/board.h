@@ -13,9 +13,14 @@
  *   BL_GPIO, BL_PWM_HZ           backlight (LEDC PWM, high = on)
  *   TOUCH_DRIVER_<name>          which touch_<name>.c reads the touch panel
  *   TOUCH_PIN_*                  its pins
+ *   TOUCH_CAL_AT_BOOT            (optional, default 0) 1: the touch's fixed
+ *                                ranges don't fit this board: calibrate at
+ *                                boot while none is stored (touch_cal.c)
  *   LV_BUF_ROWS, LV_BUF_ROWS_LOW LVGL draw buffer rows (two buffers, full
  *                                width); LOW while the RemoteID radios run
  *   HOSTLINK_UART, HOSTLINK_TX_GPIO, HOSTLINK_RX_GPIO  the UART to the widscan58
+ *                                (only boards built with WS_HOSTLINK=uart;
+ *                                hostlink_backend.h)
  *   CONSOLE_USB_JTAG             1: the debug console (debug.c) is the
  *                                chip's USB Serial/JTAG, 0: UART0
  *   CONSOLE_TASK_PRIO            (optional, default 3) the console task's
@@ -42,6 +47,10 @@
 
 #ifndef CONSOLE_TASK_PRIO
 #define CONSOLE_TASK_PRIO 3
+#endif
+
+#ifndef TOUCH_CAL_AT_BOOT
+#define TOUCH_CAL_AT_BOOT 0
 #endif
 
 #if (LCD_ALIGN & (LCD_ALIGN - 1)) || LCD_W % LCD_ALIGN || LCD_H % LCD_ALIGN

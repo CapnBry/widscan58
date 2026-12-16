@@ -29,6 +29,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_random.h"
+#include "hostlink.h"
 #include "lap_ui.h"
 #include "lcd.h"
 #include "model.h"
@@ -79,7 +80,7 @@ static void con_write(const void *p, size_t n) { uart_write_bytes(PORT, p, n); }
 static void con_drain(void) { uart_wait_tx_done(PORT, pdMS_TO_TICKS(30000)); }
 #endif
 
-static volatile bool shot_req, shot_on, bench_req, reopen_req;
+static volatile bool shot_req, shot_on, bench_req, reopen_req, touchcal_req;
 static volatile int peek_x = -1, peek_y;
 static struct {
     int16_t x, y;
@@ -134,23 +135,10 @@ static void console_task(void *arg) {
         if (!strcmp(line, "shot")) shot_req = true;
         else if (!strcmp(line, "bench")) bench_req = true;
         else if (!strcmp(line, "reopen")) reopen_req = true;
-        else if (!strcmp(line, "touchcal")) {
-#if TOUCH_DRIVER_XPT2046 && !defined(WS_SIM)
-            extern volatile bool ui_paused;
-            ui_paused = true;
-            vTaskDelay(pdMS_TO_TICKS(100));
-            touch_cal_run();
-            ui_paused = false;
-            ESP_LOGI("debug", "touch calibration finished");
-#else
-            ESP_LOGI("debug", "touchcal: not in this build");
-#endif
-        } else if (!strcmp(line, "passthru")) {
-#if defined(WS_SIM) || !BOARD_HAS_PASSTHRU
-            ESP_LOGW("passthru", "not in this build");
-#else
-            passthru_request();
-#endif
+        else if (!strcmp(line, "touchcal")) touchcal_req = true;
+        else if (!strcmp(line, "passthru")) {
+            if (hostlink_has_passthru()) passthru_request();
+            else ESP_LOGW("passthru", "not in this build");
         }
         else if (sscanf(line, "peek %d %d", &x, &y) == 2) peek_y = y, peek_x = x;
         else if (sscanf(line, "swipe %c", &d) == 1) {
@@ -199,7 +187,15 @@ void debug_init(void) {
     xTaskCreatePinnedToCore(console_task, "console", 3072, NULL, CONSOLE_TASK_PRIO, NULL, 0);
 }
 
-void debug_poll(void) {
+bool debug_poll(void) {
+    if (touchcal_req) { /* the panel is ours: the UI task is here */
+        touchcal_req = false;
+        if (touch_cal_run()) {
+            lv_obj_invalidate(lv_scr_act()); /* over the crosshairs */
+            ESP_LOGI("debug", "touch calibration finished");
+            return true;
+        }
+    }
     if (bench_req) { /* full-screen redraws, back to back */
         bench_req = false;
         int64_t t0 = esp_timer_get_time();
@@ -222,7 +218,7 @@ void debug_poll(void) {
                  peek_y, g[0], b[0], g[1], b[1], g[2], b[2], g[3], b[3], g[4], b[4], g[5], b[5], g[6], b[6], g[7], b[7]);
         peek_x = -1;
     }
-    if (!shot_req) return;
+    if (!shot_req) return false;
     shot_req = false;
     esp_log_level_set("*", ESP_LOG_NONE); /* nothing between the records */
     vTaskDelay(pdMS_TO_TICKS(20));
@@ -236,6 +232,7 @@ void debug_poll(void) {
     con_write("E", 1);
     con_drain();
     esp_log_level_set("*", ESP_LOG_INFO);
+    return false;
 }
 
 void debug_flush(const lv_area_t *a, const lv_color_t *px) {

@@ -15,7 +15,6 @@
 #include "lap_ui.h"
 #include "lcd.h"
 #include "hostlink.h"
-#include "local_host.h"
 #include "lvgl.h"
 #include "lvport.h"
 #include "model.h"
@@ -23,16 +22,16 @@
 #include "passthru.h"
 #include "rid_radio.h"
 #include "settings.h"
+#include "touch_cal.h"
 #include "ui.h"
 
 static const char *TAG = "main";
-/* The touch calibration (the console's "touchcal") owns the panel. */
-volatile bool ui_paused;
 
 #define LOOP_MS 8
 #define STATS_MS 2000
 
 static void ui_task(void *arg) {
+    touch_cal_boot(); /* a board that needs it and has no calibration yet */
     TickType_t wake = xTaskGetTickCount();
     uint32_t t_stats = now_ms(), frames = 0, prev_bytes = 0, prev_rects = 0, prev_flush = 0, prev_polls = 0;
     pano_stats_t prev = pano_stats;
@@ -40,12 +39,7 @@ static void ui_task(void *arg) {
     uint32_t refr_max = 0;
     bool lit = false;
     for (;;) {
-        if (ui_paused) {
-            vTaskDelay(pdMS_TO_TICKS(50));
-            wake = xTaskGetTickCount();
-            continue;
-        }
-        debug_poll();
+        if (debug_poll()) wake = xTaskGetTickCount(); /* held, e.g. touchcal */
         int64_t t0 = esp_timer_get_time();
         ui_update();
         int64_t t1 = esp_timer_get_time();
@@ -93,11 +87,9 @@ static void ui_task(void *arg) {
 }
 
 void app_main(void) {
-#ifndef WS_SIM
-    if (passthru_requested()) {
-        passthru_run(); /* does not return */
+    if (hostlink_has_passthru() && passthru_requested()) {
+        hostlink_passthru_run(); /* does not return */
     }
-#endif
     debug_init(); /* first: the console's clock (debug.c) */
     ESP_LOGI(TAG, "%s, %dx%d", BOARD_NAME, LCD_W, LCD_H);
     settings_load();
@@ -116,6 +108,6 @@ void app_main(void) {
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
     /* Single-core C5: the last core (core 1 on the CYD). */
     xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, 4, NULL, portNUM_PROCESSORS - 1);
-    /* Last: the scan task rarely yields (firmware/src/main.c). */
-    local_host_start_scan();
+    /* Last: the local scanner's scan task rarely yields (firmware/src/main.c). */
+    hostlink_start();
 }

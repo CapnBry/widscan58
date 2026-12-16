@@ -5,6 +5,7 @@
  * the console's "touchcal" command) and is stored in NVS.
  * GPL-3.0-or-later. */
 #include "touch.h"
+#include "touch_xpt2046.h"
 
 #include "lcd.h"
 
@@ -132,6 +133,8 @@ touch_t touch_read(int *x, int *y) {
     }
     return TOUCH_OK;
 }
+
+bool touch_has_calibration(void) { return have_cal; }
 
 void touch_set_calibration(const float c[6]) {
     memcpy(cal, c, sizeof(cal));

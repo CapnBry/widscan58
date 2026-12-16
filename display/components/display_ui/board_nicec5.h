@@ -2,7 +2,7 @@
  * (8 MB flash, 8 MB PSRAM), 2.8" 240x320 IPS ST7789 on SPI, CST816D
  * capacitive touch on I2C (0x15), backlight on GPIO25, native USB
  * Serial/JTAG. The board is a complete widscan58: the scanner runs on the
- * same C5 (WS_LOCAL_HOST) and this panel is its main output.
+ * same C5 (WS_HOSTLINK=local) and this panel is its main output.
  * See board.h. GPL-3.0-or-later. */
 #pragma once
 
@@ -44,12 +44,6 @@
  * (sdkconfig.defaults.esp32c5). */
 #define LV_BUF_ROWS 12
 #define LV_BUF_ROWS_LOW 12
-
-/* No UART link: the scanner is in this image (WS_LOCAL_HOST). Kept for the
- * board interface. */
-#define HOSTLINK_UART UART_NUM_0
-#define HOSTLINK_TX_GPIO -1
-#define HOSTLINK_RX_GPIO -1
 
 #define CONSOLE_USB_JTAG 1
 /* Above the scanner (4) and the UI: the scan task is always runnable, and

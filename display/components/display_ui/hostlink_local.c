@@ -1,18 +1,15 @@
-/* WS_LOCAL_HOST: the widscan58 scanner in this image, as the display's
- * host. The NiceMCU C5 2.8IPS is a complete widscan58: its C5 runs the
- * scanner firmware (firmware/src) and this display, and the touchscreen is
- * the main output. The display sends the same command lines and
+/* The hostlink's local backend (WS_HOSTLINK=local, hostlink_backend.h):
+ * the widscan58 scanner in this image, as the display's host. The ESP32-C5
+ * boards (NiceMCU C5 2.8IPS, NM-CYD-C5) are complete widscan58s: the C5
+ * runs the scanner firmware (firmware/src) and this display, and the
+ * touchscreen is the main output. The display sends the same command lines and
  * RotorHazard bytes it would send over its UART; firmware/src/proto/
  * commands.c answers them, and the scanner's output (its link, with this
  * file as the transport) goes straight into the display's parser
  * (hostlink_rx). No UART, no USB CDC, no second board.
  * GPL-3.0-or-later. */
-#include "board.h"
-
 #include <stddef.h>
 #include <stdint.h>
-
-#if WS_LOCAL_HOST
 #include <string.h>
 
 #include "esp_heap_caps.h"
@@ -21,10 +18,10 @@
 #include "freertos/stream_buffer.h"
 
 #include "hostlink.h"
-#include "local_host.h"
+#include "hostlink_backend.h"
 #include "widscan58.h" /* the scanner's API: boot, start, link transport */
 
-static const char *TAG = "local_host";
+static const char *TAG = "hostlink_local";
 
 #define IN_BYTES 1024 /* command lines and RotorHazard requests */
 
@@ -33,8 +30,8 @@ static bool booted, started;
 
 /* ---- the scanner's link transport: its output into the display's parser ---- */
 
-/* The link task hands each queued item here, in order, as the UART's rx
- * task does on the CYD. */
+/* The link task hands each queued item here, in order, as the UART
+ * backend's rx task does (hostlink_uart.c). */
 static size_t local_write(const uint8_t *data, size_t n) {
     hostlink_rx(data, n);
     return n;
@@ -58,21 +55,21 @@ static const link_transport_t local = {
 
 /* ---- the display's side ---- */
 
-void local_host_send(const char *line) {
+static void be_send(const char *line) {
     if (!in) return;
     size_t n = strlen(line);
     xStreamBufferSend(in, line, n, pdMS_TO_TICKS(50));
     xStreamBufferSend(in, "\n", 1, pdMS_TO_TICKS(50));
 }
 
-void local_host_send_bytes(const uint8_t *p, size_t n) {
+static void be_send_bytes(const uint8_t *p, size_t n) {
     if (in) xStreamBufferSend(in, p, n, pdMS_TO_TICKS(50));
 }
 
 /* The scanner's boot (firmware/src/boot.c), as firmware/src/main.c runs it.
  * The display's memory (LVGL's buffers and objects) is already allocated by
  * the time hostlink_init calls this. */
-void local_host_init(void) {
+static void be_init(void) {
     widscan58_chip_init();
     in = xStreamBufferCreate(IN_BYTES, 1);
     if (!in) {
@@ -91,22 +88,19 @@ void local_host_init(void) {
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
 }
 
-/* Last in app_main: the scan task rarely yields (firmware/src/main.c). */
-void local_host_start_scan(void) {
+/* Last in app_main (hostlink_start): the scan task rarely yields
+ * (firmware/src/main.c). */
+static void be_start(void) {
     if (!booted || started) return;
     started = true;
     esp_err_t e = scanner_start();
     if (e != ESP_OK) ESP_LOGE(TAG, "scanner start: %s", esp_err_to_name(e));
 }
 
-#else /* !WS_LOCAL_HOST */
-
-void local_host_init(void) {}
-void local_host_start_scan(void) {}
-void local_host_send(const char *line) { (void)line; }
-void local_host_send_bytes(const uint8_t *p, size_t n) {
-    (void)p;
-    (void)n;
-}
-
-#endif /* WS_LOCAL_HOST */
+const hostlink_backend_t hostlink_backend = {
+    .where = "the scanner in this image",
+    .init = be_init,
+    .start = be_start,
+    .send = be_send,
+    .send_bytes = be_send_bytes,
+};

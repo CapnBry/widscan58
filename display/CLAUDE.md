@@ -9,9 +9,9 @@ protocol, web UI) is in [../CLAUDE.md](../CLAUDE.md).
 
 | Path | What |
 |---|---|
-| `src/main.c` | `app_main`: the display's boot order, then the scan task (on the NiceMCU). |
-| `components/display_ui/` | The display: screens (`ui*.c`), host protocol (`host.c`, `hostlink.c`, `local_host.c`), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), simulator (`sim.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). Built as `libdisplay_ui.a` so its `.bss` can go to PSRAM as a whole on the C5 (`display_extram.lf`). |
-| `components/scanner/` | The C5 boards' scanner: `../firmware/src` as a local component built from the firmware's own recipe (`../firmware/src/widscan58.cmake`: sources, `sram_guard.ld`, the PHY wraps; not `main.c`, the serial link transport or `hot_iram.lf`). Only C5 builds compile it. Its public headers are `../firmware/src/include` (`widscan58.h`: boot, start, link transport; `frames.h`). |
+| `src/main.c` | `app_main`: the display's boot order, then `hostlink_start` (the scan task on the C5 boards). |
+| `components/display_ui/` | The display: screens (`ui*.c`), host protocol (`host.c`, `hostlink.c` and one backend, see "Link backends"), boards (`board*.h`), panel and touch drivers (`lcd_*.c`, `touch_*.c`, `backlight.c`, `lvport.c`), RemoteID receiver (`rid*.c`, `ui_rid.c`). Built as `libdisplay_ui.a` so its `.bss` can go to PSRAM as a whole on the C5 (`display_extram.lf`). |
+| `components/scanner/` | The C5 boards' scanner: `../firmware/src` as a local component built from the firmware's own recipe (`../firmware/src/widscan58.cmake`: sources, `sram_guard.ld`, the PHY wraps; not `main.c`, the serial link transport or `hot_iram.lf`). Only the C5 boards' `WS_HOSTLINK=local` builds compile it. Its public headers are `../firmware/src/include` (`widscan58.h`: boot, start, link transport; `frames.h`). |
 | `test/` | Host tests (`pio test -e native`): RemoteID parsing, decoding, the aircraft list and the radio time slices. |
 | `tools/cydshot.py` | Screenshots and injected touch over the board's console (the CYD's CH340, or native USB on the S3/NiceMCU; see below). |
 | `tools/gen_voice.py` | Makes the lap callout clips with a TTS model on OpenRouter (`OPENROUTER_API_KEY`); see "Lap callouts". |
@@ -30,7 +30,7 @@ file is `../firmware/src/include/frames.h`, on the include path, not copied;
 ```sh
 cd display
 pio run -e cyd -t upload            # the real thing (UART to a C5)
-pio run -e cyd-sim -t upload        # built-in simulated widscan58 (components/display_ui/sim.c), no C5 needed
+pio run -e cyd-sim -t upload        # built-in simulated widscan58 (components/display_ui/hostlink_sim.c), no C5 needed
 pio run -e cyds3-sim -t upload      # ES3C35P with the simulator (cyds3: the UART, untested)
 pio run -e nicemcu -t upload        # NiceMCU C5 2.8IPS: scanner in the same image
 pio run -e nicemcu-sim -t upload    # ... with the built-in simulator
@@ -38,6 +38,22 @@ tools/cydshot.py shot out.png       # screenshot over USB; also swipe l|r|u|d, t
 tools/cydshot.py --port /dev/ttyACM0 shot out.png   # the same on the ES3C35P (its USB Serial/JTAG)
 pio test -e native                  # host tests (test/test_rid)
 ```
+
+- **Link backends** (`components/display_ui/hostlink_backend.h`): where the
+  widscan58 is, one per image, picked by the build property `WS_HOSTLINK`
+  (each env's `board_build.cmake_extra_args = -DWS_HOSTLINK=…`, set as a
+  build property in `CMakeLists.txt`, so `display_ui`'s requirements can
+  follow it: IDF resolves them in script mode, where only build properties
+  are visible). `uart` (the default): `hostlink_uart.c`, the board's
+  `HOSTLINK_UART` and pins; `sim`: `hostlink_sim.c`, the simulator; `local`:
+  `hostlink_local.c`, the scanner in this image (ESP32-C5 only; it alone
+  requires the `scanner` component, with its `sram_guard.ld` and PHY
+  wraps). `display_ui/CMakeLists.txt` builds that one file of the three.
+  The backend gives `hostlink.c` its init, start (last in `app_main`),
+  command line and raw bytes, the text shown while searching
+  (`hostlink_where`) and passthrough flashing (`passthru_run`, UART only:
+  only that backend references it, so the others leave out its buffers).
+  No backend `#if`s in shared code.
 
 PlatformIO reconfigures CMake only when the project's own `CMakeLists.txt` or
 `sdkconfig*` change: after editing a component's `CMakeLists.txt`
@@ -51,7 +67,8 @@ list (a missing source shows up as an undefined reference at link time).
   (`LCD_DRIVER_<name>` → `lcd_<name>.c`, `TOUCH_DRIVER_<name>` →
   `touch_<name>.c`; every driver file is compiled, empty unless picked), the
   pins, the draw window alignment (`LCD_ALIGN`, a rounder in `lvport.c`),
-  LVGL's buffer rows, the link's UART and pins, where the debug console is
+  LVGL's buffer rows, the link's UART and pins (only boards with a UART
+  env; the C5 boards have none), where the debug console is
   (`CONSOLE_USB_JTAG`), and the features it has (`BOARD_HAS_AUDIO`, `_RID`,
   `_PASSTHRU`; without one, `audio.c`, `rid_radio.c` and
   `passthru.c` build as stubs, the Global screen has no RemoteID checkbox and
@@ -76,8 +93,8 @@ list (a missing source shows up as an undefined reference at link time).
   capacitive touch on I2C (SDA 24, SCL 23, INT 1, address 0x15; no reset
   line; `touch_cst816d.c`), native USB Serial/JTAG console. **It is a
   complete widscan58:** the scanner (`components/scanner`, `../firmware/src`)
-  runs in the same image (`WS_LOCAL_HOST`), so there is no link UART and no
-  second C5. `local_host.c` is the transport under the firmware's link
+  runs in the same image (`WS_HOSTLINK=local`), so there is no link UART and no
+  second C5. `hostlink_local.c` is the transport under the firmware's link
   (`link_start`, `../firmware/src/include/widscan58.h`) and boots the scanner
   with the firmware's own `widscan58_chip_init` and `widscan58_boot`
   (`boot.c`): command lines go to `commands.c` through a stream buffer,
@@ -91,18 +108,31 @@ list (a missing source shows up as an undefined reference at link time).
   moving to PSRAM (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`) leaves
   room. The scanner's internal DRAM ends at the fixed 128 KB RF capture
   bank (`sram_guard.ld` fails the link if it grows into it). `nicemcu-sim`
-  is the same board with the simulator instead of the scanner.
+  is the same board with the simulator instead of the scanner, and without
+  the scanner component: ~266 KB of internal heap free after boot against
+  ~11 KB with the scanner.
 - **NM-CYD-C5** (`nmcyd`, `board_nmcydc5.h`; RockBase): the CYD shape with
   an ESP32-C5HR8, 16 MB flash (the shared 8 MB layout is used), 8 MB PSRAM,
   2.8" 240x320 ST7789 (SCLK 6, MOSI 7, MISO 2, CS 23, DC 24, backlight 25;
   landscape MADCTL `MY|MV|BGR`, inversion off, the vendor's rotation 3).
   XPT2046 resistive touch shares SPI2 (CS 1): `touch_xpt2046.c` with
   `TOUCH_BUS_SHARED=1`, so the LCD driver owns the bus and the touch only
-  adds its device. The raw axes are inverted against the display; the
-  CYD's fixed ranges are a starting point, and the console's `touchcal`
-  (touch_cal.c) draws four crosshairs and stores the affine in NVS (the
-  `touch` namespace, `cal`); `touch_read` uses it when present. It is a
-  complete widscan58 like the NiceMCU (`WS_LOCAL_HOST`, `nmcyd-sim` for
+  adds its device. The raw axes are inverted against the display, so the
+  CYD's fixed ranges don't fit: with no calibration stored (first boot, or
+  NVS erased) the UI task calibrates before its first frame
+  (`TOUCH_CAL_AT_BOOT`, `touch_cal_boot`), again until it works; the
+  console's `touchcal` runs it at any time (on the UI task, `debug_poll`).
+  `touch_cal.c` shows an LVGL screen of its own ("Touch calibration" in the
+  middle, the step, a crosshair 30 px inside each corner from `LCD_W`/
+  `LCD_H`), refreshed by itself while LVGL's timers and input stay
+  stopped, then the UI's screen back, redrawn whole. A press ends after
+  100 ms without a reading (the panel drops out mid-press); a reading
+  within 500 raw units of an earlier point is a double tap ("Double tap
+  ignored", the same crosshair stays); a set whose points sit over 12 px
+  from their fit is refused (good sets: ~4 px; a double tap that got
+  through: 150+). The affine goes to NVS (the `touch` namespace, `cal`;
+  `touch_xpt2046.h`); `touch_read` uses it when present. It is a
+  complete widscan58 like the NiceMCU (`WS_HOSTLINK=local`, `nmcyd-sim` for
   the simulator), with `BOARD_HAS_AUDIO`/`_RID`/`_PASSTHRU` 0.
 - **ES3C35P** (`cyds3`, `board_cyds3.h`;
   https://www.lcdwiki.com/3.5inch_ESP32-S3_Display): ESP32-S3 N16R8 (16 MB

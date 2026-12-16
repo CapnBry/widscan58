@@ -11,7 +11,3 @@ typedef enum {
 } touch_t;
 
 touch_t touch_read(int *x, int *y);
-/* The raw panel reading, for touch_cal.c. False if not pressed. */
-bool touch_read_raw(int *px, int *py);
-/* Set and store the raw-to-screen affine (6 floats). */
-void touch_set_calibration(const float c[6]);

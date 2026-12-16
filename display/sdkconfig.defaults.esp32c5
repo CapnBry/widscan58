@@ -1,6 +1,7 @@
 # Widscan58 display on the ESP32-C5 boards (NiceMCU C5 2.8IPS, RockBase
 # NM-CYD-C5): 8 MB PSRAM, ST7789 240x320. The scanner runs in this
-# image (WS_LOCAL_HOST) and the touchscreen is its main output.
+# image (WS_HOSTLINK=local; the -sim envs have the simulator instead) and
+# the touchscreen is its main output.
 # Flash size comes from board_build.flash_size (8 MB / 16 MB).
 # GPL-3.0-or-later.
 CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y

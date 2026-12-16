@@ -2,11 +2,11 @@
 # ESP32-C5 display images: the board is a complete widscan58, so the
 # display runs the scanner itself instead of talking to a second C5 over a
 # UART. firmware/src/main.c and the serial link transport stay out: the
-# display's local_host.c is the link's transport (into the display's
+# display's hostlink_local.c is the link's transport (into the display's
 # parser) and boots the scanner from the display's own startup.
 # GPL-3.0-or-later.
-# Only the C5 boards run it (display_ui requires it there); IDF still reads
-# this file for the other targets.
+# Only the C5 boards' WS_HOSTLINK=local builds run it (display_ui requires
+# it there); IDF still reads this file for the other targets.
 if(NOT IDF_TARGET STREQUAL "esp32c5")
     idf_component_register()
     return()

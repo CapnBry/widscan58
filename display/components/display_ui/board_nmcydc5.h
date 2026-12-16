@@ -2,7 +2,7 @@
  * ESP32-C5HR8 (16 MB flash, 8 MB PSRAM), 2.8" 240x320 ST7789 on the
  * panel SPI bus (SCLK 6, MOSI 7, MISO 2, CS 23, DC 24, no reset;
  * backlight 25), XPT2046 resistive touch sharing that bus (CS 1), native
- * USB Serial/JTAG. The scanner runs in the same image (WS_LOCAL_HOST) and
+ * USB Serial/JTAG. The scanner runs in the same image (WS_HOSTLINK=local) and
  * the touchscreen is its main output, as on the NiceMCU board.
  * See board.h. GPL-3.0-or-later. */
 #pragma once
@@ -43,17 +43,14 @@
 #define TOUCH_PIN_MOSI 7
 #define TOUCH_PIN_MISO 2
 #define TOUCH_PIN_CS 1
+/* The CYD's fixed ranges have the axes inverted here: calibrate at the
+ * first boot (and after the NVS is erased). */
+#define TOUCH_CAL_AT_BOOT 1
 
 /* Two 320x12 RGB565 buffers in internal DMA RAM; LVGL's objects and the
  * display's zero-initialized state go to PSRAM (see sdkconfig/display_extram). */
 #define LV_BUF_ROWS 12
 #define LV_BUF_ROWS_LOW 12
-
-/* No UART link: the scanner is in this image (WS_LOCAL_HOST). Kept for the
- * board interface. */
-#define HOSTLINK_UART UART_NUM_0
-#define HOSTLINK_TX_GPIO -1
-#define HOSTLINK_RX_GPIO -1
 
 #define CONSOLE_USB_JTAG 1
 /* Above the scanner (4) and the UI: the scan task is always runnable, and

@@ -103,7 +103,11 @@ Band-specific values all come from the band profile ([claude-rf.md](claude-rf.md
 ### Tasks
 
 - `scan` (`scanner.c`, core 0): plan → tune → capture → DSP → frames into the
-  output queue. It never blocks on USB.
+  output queue. It never blocks on USB. An image that shares the core with
+  it sets a hop hook (`scanner_set_hop_hook`, `widscan58.h`), called after
+  each hop (with whether it ended a rotation), which may block the scan
+  there: `display/`'s C5 boards run their UI passes in it
+  ([../display/CLAUDE.md](../display/CLAUDE.md)). The firmware sets none.
 - `link` (`link.c`): drains the 16 KB output queue to the transport
   (`link_serial.c`: whichever port is active). A frame that doesn't fit (with headroom for higher-priority ones)
   is dropped and counted (`drops` in telemetry); with no host streaming,

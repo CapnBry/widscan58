@@ -182,13 +182,25 @@ bool lvport_buf_rows(int rows) {
     return ok;
 }
 
-void lvport_tick(void) {
+static void tick(void) {
     int64_t t = esp_timer_get_time();
     uint32_t ms = (uint32_t)((t - last_tick_us) / 1000);
     if (ms) {
         lv_tick_inc(ms);
         last_tick_us += (int64_t)ms * 1000;
     }
+}
+
+void lvport_tick(void) {
+    tick();
     lv_timer_handler();
     if (swipe_pending != LV_DIR_NONE) swipe_send();
 }
+
+void lvport_input(void) {
+    tick();
+    lv_indev_read_timer_cb(indev_drv.read_timer);
+    if (swipe_pending != LV_DIR_NONE) swipe_send();
+}
+
+bool lvport_touching(void) { return pressed; }

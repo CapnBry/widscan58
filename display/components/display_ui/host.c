@@ -387,10 +387,16 @@ static bool setup(int mode) {
     if (mode == MODE_MONITOR) {
         if (!leave_power()) return false;
         snprintf(line, sizeof(line), "GAIN MANUAL %u", g_set.gain);
-        /* A spectrum every 2nd hop (the device's default, and the web UI's,
-         * is every 4th) in 96 bins, still narrower than a panorama column:
-         * twice the full-band updates at the same link load. */
+        /* 96 bins, still narrower than a panorama column. A spectrum every
+         * 2nd hop (the device's default, and the web UI's, is every 4th):
+         * twice the full-band updates at the same link load. On the C5
+         * boards (the scanner in this image) every hop: the UI's passes come
+         * between rotations (hostlink_local.c), each with the whole band. */
+#if CONFIG_IDF_TARGET_ESP32C5
+        const char *list[] = {"MODE GROUP", line, "SPEC 1 96 40000000 MAX"};
+#else
         const char *list[] = {"MODE GROUP", line, "SPEC 2 96 40000000 MAX"};
+#endif
         if (!cmds(list, 3)) return false;
     } else {
         uint32_t usable;

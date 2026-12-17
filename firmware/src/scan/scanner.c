@@ -71,7 +71,8 @@ typedef struct {
     uint32_t seq_metrics, seq_spectrum; /* seq_metrics counts FRAME_LEVELS too */
     uint8_t spec_codes[1024];
     /* Display spectrum cadence: every spec_every hops, one hop later after
-     * spec_cycle spectra so that it moves on to the other LOs. */
+     * spec_cycle spectra when that is less than the plan's LOs, so that it
+     * moves on to the others. */
     uint16_t spec_countdown, spec_k, spec_cycle;
     /* Telemetry window */
     int64_t window_start;
@@ -87,6 +88,7 @@ typedef struct {
     uint32_t rot_mhz;
     esp_timer_handle_t throttle_timer;
     TaskHandle_t task;
+    scanner_hop_hook_t hop_hook;
     /* Radio power-downs in the throttle's waits (phy_idle) */
     uint32_t idle_n, idle_skipped, idle_up_max, idle_up_est;
     uint64_t idle_down_sum, idle_up_sum;
@@ -279,12 +281,14 @@ void scanner_timing(scan_timing_t *t) { *t = timing; }
 static int64_t finish_hop(const psd_result_t *psd, const plan_hop_t *hop, int64_t t2, int64_t tm0, int64_t tm1) {
     const scan_config_t *c = &sp->cfg;
     /* One spectrum per spec_every hops, rotating through the LOs: every N
-     * hops alone would pick the same LO forever when N divides the plan. */
+     * hops alone would pick the same LO forever when N shares a factor with
+     * the plan, so then a cycle ends a hop later. Otherwise the cycle already
+     * covers every LO (SPEC 1: every hop). */
     if (c->spec_every && --sp->spec_countdown == 0) {
         emit_spectrum(psd, hop->lo_khz);
         bool wrap = ++sp->spec_k >= sp->spec_cycle;
         if (wrap) sp->spec_k = 0;
-        sp->spec_countdown = c->spec_every + wrap;
+        sp->spec_countdown = c->spec_every + (wrap && sp->spec_cycle < sp->plan.nhops);
     }
     int64_t t3 = esp_timer_get_time();
     timing = (scan_timing_t){.prep_us = psd->prep_us, .fft_us = psd->fft_us, .power_us = psd->power_us,
@@ -738,7 +742,8 @@ static void scanner_task(void *arg) {
         sp->scanning = true;
         do_hop();
         bool lower_ready = false; /* a task below this one has work */
-        if (++sp->hop >= sp->plan.nhops) {
+        bool rotation_end = ++sp->hop >= sp->plan.nhops;
+        if (rotation_end) {
             sp->hop = 0;
             sp->rotations++;
             sp->w_rotations++;
@@ -757,6 +762,7 @@ static void scanner_task(void *arg) {
             /* Once per rotation: ~2 us, too much for every hop. */
             lower_ready = !blocked && timer_task && eTaskGetState(timer_task) == eReady;
         }
+        if (sp->hop_hook) sp->hop_hook(rotation_end);
         /* Let lower-priority work on this core run: once a second when the
          * throttle hasn't blocked, at once when the timer task has work. */
         if (lower_ready || now - last_yield > YIELD_US) {
@@ -787,6 +793,10 @@ esp_err_t scanner_init(void) {
      * for scanner_start: the stack's place in the heap sets the hop time
      * (DSP ~0.45 ms slower with it allocated after the command task). */
     return xTaskCreatePinnedToCore(scanner_task, "scan", 8192, NULL, 4, &sp->task, 0) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+void scanner_set_hop_hook(scanner_hop_hook_t hook) {
+    if (sp) sp->hop_hook = hook;
 }
 
 bool scanner_scanning(bool *rh) {

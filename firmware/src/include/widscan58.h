@@ -25,6 +25,13 @@ esp_err_t widscan58_boot(const char **failed_step);
  * first. */
 esp_err_t scanner_start(void);
 
+/* Called by the scan task after each hop, rotation_end after the last LO of
+ * a rotation; it may block there, so that an image sharing the core with
+ * the scan runs its own work between hops. NULL: none. Set after
+ * widscan58_boot. */
+typedef void (*scanner_hop_hook_t)(bool rotation_end);
+void scanner_set_hop_hook(scanner_hop_hook_t hook);
+
 /* ---- the link's transport (proto/link.c) ---- */
 
 typedef enum { LINK_USB, LINK_UART, LINK_LOCAL } link_port_t;

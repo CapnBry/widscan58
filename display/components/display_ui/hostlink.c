@@ -59,6 +59,15 @@ void hostlink_start(void) {
 void hostlink_send(const char *line) { hostlink_backend.send(line); }
 void hostlink_send_bytes(const uint8_t *p, size_t n) { hostlink_backend.send_bytes(p, n); }
 const char *hostlink_where(void) { return hostlink_backend.where; }
+
+bool hostlink_ui_next(uint32_t loop_ms, bool sync, bool input) {
+    static TickType_t last;
+    if (hostlink_backend.ui_next) return hostlink_backend.ui_next(loop_ms, sync, input);
+    TickType_t due = last + pdMS_TO_TICKS(loop_ms), now = xTaskGetTickCount();
+    if ((int32_t)(due - now) > 0) vTaskDelay(due - now);
+    last = xTaskGetTickCount();
+    return true;
+}
 bool hostlink_has_passthru(void) { return BOARD_HAS_PASSTHRU && hostlink_backend.passthru; }
 void hostlink_passthru_run(void) {
     if (hostlink_has_passthru()) hostlink_backend.passthru();

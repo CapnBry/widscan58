@@ -17,6 +17,12 @@ void hostlink_start(void);
 /* One command line; the newline is added. */
 void hostlink_send(const char *line);
 void hostlink_send_bytes(const uint8_t *p, size_t n);
+/* The UI loop's wait for its next pass: one every loop_ms, or with sync as
+ * the backend paces it (the local scanner: after its rotations, at most one
+ * per loop_ms). True: a full pass; false: only the input (input: wanted
+ * between synced passes, e.g. while a press is in progress; the local
+ * scanner gives one every 2nd hop). */
+bool hostlink_ui_next(uint32_t loop_ms, bool sync, bool input);
 /* Where the widscan58 is, for the "searching" text. */
 const char *hostlink_where(void);
 /* Passthrough flashing (passthru.c): whether this build has it (the

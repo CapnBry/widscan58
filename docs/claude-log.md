@@ -1146,3 +1146,87 @@ URL, not the manifest, so the app's id was `https://capnbry.github.io/`,
 the whole origin. Now `"/widscan58/"` (fnb48-web `"/fnb48-web/"`, the same
 as its default), checked with `Page.getAppId`. Installed copies with the old
 id are a different app to Chrome: reinstall them.
+
+**NM-CYD-C5: full-screen redraw (2026-12-17).** `cydshot.py bench` on the
+monitor page with the scanner running: 118–128 ms (~8 fps) at 40 MHz. With
+the UI task raised above the scanner for the bench (a temporary build, not
+kept): 61 ms. The UI and scan tasks are both priority 4 on the C5's single
+core, so the redraw gets every other tick, and each flush wait costs a whole
+tick slice. A stand-alone LVGL 8.3 bench on the same board (ST7789 init and
+pins as `lcd_st7789.c`, a screen of 26 labels and 8 bars, 30 frames each):
+the bus moves a full frame in 31.0–32.5 ms at 40 MHz (wire 30.7) and
+15.7–17.1 at 80, so the bus is not the limit; LVGL's rendering alone (flush
+returning at once) took 38 ms with 12-row buffers (the board's
+`LV_BUF_ROWS`), 24 with 40 rows and 21 with 80, about 1 ms per chunk spent
+going over the object tree again. LVGL's heap internal instead of PSRAM:
+~8 % faster. `LV_ATTRIBUTE_FAST_MEM_USE_IRAM`: 38 → 28 ms at 12 rows (the
+display image keeps it off for the scanner's IRAM). Draw buffers in PSRAM
+(DMA-capable on the C5): rendering ~2x slower (60 ms at 12 rows, 41 at
+240), no gain. A busy task at the same priority doubled the 12-row case
+(44 → 89 ms with the bus), which matches the real board.
+
+**NM-CYD-C5: `SPEC 1 96` against the display's `SPEC 2 96` (2026-12-17).**
+`nmcyd` image, monitor mode R1–R8 (4 LOs), the console's `main:` line over
+14 s (7 windows of 2 s, the first after boot left out), `host.c`'s SPEC
+changed for the run only. `SPEC 2 96`: panorama updates ~53 /s, complete
+full-band updates (waterfall rows) ~13.7 /s, refresh ~4.0 ms per UI loop,
+panel ~780 KB/s. `SPEC 1 96`: ~67 /s and ~20.4 /s (+49 %), refresh ~5.4 ms,
+panel ~1140 KB/s; the link's frame count unchanged (~195 /s). Rotations
+measured later the same day (a counter in the rotation hook): ~26 /s at
+`SPEC 1 96`, against 34.4 at `SPEC 2` (2026-12-16). Waterfall rows are not
+the rotation rate: `SPEC 1` does not send a spectrum every hop (after each
+cycle of spectra the countdown adds a hop, `finish_hop`, so 4 spectra per 5
+hops with 4 LOs), and `pano_update` adds a row per `nseg` new spectra and
+drops the remainder.
+
+**NM-CYD-C5: UI passes between the scan's rotations (2026-12-17).** The
+scanner calls an optional rotation hook (`scanner_set_rotation_hook`,
+widscan58.h) at the end of each rotation; the display's local backend
+(`hostlink_local.c`) blocks the scan there while the UI task makes one pass
+(`hostlink_ui_next` instead of the 8 ms `vTaskDelayUntil`). Monitor mode
+R1–R8 (4 LOs), `SPEC 1 96`, temporary counters in the hook: 28.2–28.9
+rotations/s with a UI pass after every one, the pause ~16.6 ms (update
+~1.7 ms, refresh ~14 ms, ~41 KB a pass to the panel at 40 MHz, ~8.4 ms of
+wire); the scan's own part of a rotation ~18 ms (~4.6 ms a hop, against
+6.9 ms interleaved with the UI). The same image with the hook returning at
+once: 25.5–26.4 rotations/s, 68–77 UI passes/s. So +10 % rotations, and each
+pass draws a whole rotation; the UI pass is now the larger cost.
+Then `SPEC 1` made a spectrum every hop (`finish_hop`: the extra hop after
+a cycle only when the cycle is shorter than the plan, i.e. N shares a
+factor with the LO count): 24.3–24.8 rotations/s, each a complete
+full-band update (waterfall rows the same 24.4–24.7 /s, against ~13.7 at
+`SPEC 2` interleaved), the pause ~22 ms (update ~2.15 ms, refresh ~19.3 ms,
+~58 KB a pass to the panel), the scan's part of a rotation ~19 ms. The UI
+pass is now ~54 % of the core.
+
+Input turns while touched (same day): the hook runs after every hop
+(`scanner_set_hop_hook(bool rotation_end)`); while a press is in progress
+the UI also gets an input-only turn at the first hop's end ≥8 ms after the
+scan went on. Idle (no press): 24.2–24.5 rotations/s, no input turns, the
+same as before. Power meter mode (8 LOs, 29.1 rotations/s), each injected
+30 px drag (11 points, `cydshot.py drag`): ~9 input turns, 29.0 rotations/s
+during the drags; the pause time per second rose ~5 ms over 4.5 input turns,
+so ~1 ms per turn including LVGL's press handling (estimated from the
+averages).
+
+**NM-CYD-C5 lap timer mode with the UI between hops (2026-12-17).** 8
+seats, the display polling every 50 ms, temporary counters in the hop hook
+(rotation rate and the gap between rotation ends, 2 s windows). With the
+pause: 338–348 full sweeps/s, ~103 UI passes/s pausing ~2.7 ms each, but
+every lap screen update (one per poll, ~14 ms of refresh) holds the scan:
+~20 gaps/s over 10 ms, the longest 17–19 ms. The same image with the hook
+returning at once (`-DTEMP_NOGATE=1`): 354–368 sweeps/s, longest gap
+5.6–7.5 ms, none over 10 ms (the UI's refresh spread across hops by the
+tick). Lap polls 1 ms, 20 /s either way.
+Then the pause only in monitor mode (`hostlink_ui_next(loop_ms, sync,
+input)`, sync = monitor mode set up): lap timer mode 359–370 sweeps/s,
+~95–102 UI passes/s, longest gap 5.6–6.5 ms, none over 10 ms; monitor mode
+on the same image 23.1–23.8 rotations/s with a pass after each (~23–24 ms).
+
+**Stand-alone C5 with the hop hook and the `SPEC` cycle change
+(2026-12-17).** XIAO C5, `esp32c5` build (no hook set), monitor mode R1–R8
+at defaults: 60.7 rotations/s, hop 4.08 ms (DSP 3.72), as before. Spectra
+per LO over 3 s, 4 LOs: `SPEC 4` 12.0–12.3 /s each (0.80 per rotation, LOs
+in turn), `SPEC 2` 24.0–24.3 /s each (1.61 per rotation), `SPEC 1`
+59.0–59.3 /s each, 4.01 per rotation at 58.9 rotations/s (every hop).
+Lap timer mode not checked (`rh_check.py` needs gevent, not installed).

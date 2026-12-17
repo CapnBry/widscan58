@@ -25,7 +25,8 @@ the web UI does over USB (`components/display_ui/host.c`: `INFO` until it answer
 mode's setup: `PROTOCOL MONITOR|RH`, the stored `CHANNELS`, `MODE`, `GAIN`,
 monitor mode's `SPEC 2 96` (twice the device's default spectrum rate in
 fewer bins, still finer than a panorama column: ~24.5 full-band updates/s
-with R1-R8 at the same ~35 KB/s link load), and power meter mode's scan from `../web/src/model/power.ts`). The only shared
+with R1-R8 at the same ~35 KB/s link load; `SPEC 1 96` on the C5 boards,
+`CONFIG_IDF_TARGET_ESP32C5`, see the NiceMCU below), and power meter mode's scan from `../web/src/model/power.ts`). The only shared
 file is `../firmware/src/include/frames.h`, on the include path, not copied;
 `components/display_ui/power.c` repeats the web UI's `CALIBRATION` (`../web/src/model/power.ts`; keep them in step).
 
@@ -102,7 +103,24 @@ list (a missing source shows up as an undefined reference at link time).
   (`boot.c`): command lines go to `commands.c` through a stream buffer,
   RotorHazard bytes as they are, and the link task hands the scanner's
   queued frames and replies to `hostlink_rx()`/the parser (`STATUS?` `link`:
-  `local`). `BOARD_HAS_AUDIO`,
+  `local`). The scan and the UI share the core at priority 4. In monitor
+  mode the UI runs between hops (`sync`, from `main.c`; in the other
+  modes the two take turns by the tick, which in lap timer mode keeps
+  the longest gap between sweeps ~6.5 ms instead of the ~19 ms of a lap
+  screen redraw): the UI loop waits in `hostlink_ui_next` (the
+  backend's `ui_next`; other backends, and without `sync`: a pass every
+  8 ms), and the scan's
+  hop hook (`scanner_set_hop_hook`) finds it waiting, wakes it and blocks
+  until its next wait (250 ms at most). After a rotation's last hop that
+  is a full pass; while a press is in progress (`lvport_touching`) also an
+  input-only turn (`lvport_input`: the touch read and its events, redraws
+  left to the next pass) at the first hop's end 8 ms after the scan went
+  on (`INPUT_US`, every 2nd ~4.6 ms hop). While no turn has come for
+  200 ms (scan stopped) the UI passes every 8 ms on its own. On
+  the NM-CYD-C5 at `SPEC 1 96` (a spectrum every hop), R1-R8
+  (2026-12-17): ~24.5 rotations/s, each a complete full-band update with
+  a pass after it (~22 ms, ~54 % of the core), against ~13.7 complete
+  updates/s at `SPEC 2` with the UI interleaved (../docs/claude-log.md). `BOARD_HAS_AUDIO`,
   `_RID` and `_PASSTHRU` are 0 (the radio belongs to the scanner; the board
   has a buzzer, not a DAC/amplifier). The display's `.bss` (66 KB) is
   `libdisplay_ui.a`, mapped to PSRAM by `display_extram.lf`; the lap

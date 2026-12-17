@@ -26,6 +26,9 @@ typedef struct {
     /* One command line, the newline added; raw RotorHazard bytes. */
     void (*send)(const char *line);
     void (*send_bytes)(const uint8_t *p, size_t n);
+    /* The UI loop's wait for its next pass (hostlink_ui_next); NULL: a
+     * full pass every loop_ms. */
+    bool (*ui_next)(uint32_t loop_ms, bool sync, bool input);
 } hostlink_backend_t;
 
 extern const hostlink_backend_t hostlink_backend;

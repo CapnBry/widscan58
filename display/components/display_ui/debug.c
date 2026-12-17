@@ -187,13 +187,13 @@ void debug_init(void) {
     xTaskCreatePinnedToCore(console_task, "console", 3072, NULL, CONSOLE_TASK_PRIO, NULL, 0);
 }
 
-bool debug_poll(void) {
+void debug_poll(void) {
     if (touchcal_req) { /* the panel is ours: the UI task is here */
         touchcal_req = false;
         if (touch_cal_run()) {
             lv_obj_invalidate(lv_scr_act()); /* over the crosshairs */
             ESP_LOGI("debug", "touch calibration finished");
-            return true;
+            return;
         }
     }
     if (bench_req) { /* full-screen redraws, back to back */
@@ -218,7 +218,7 @@ bool debug_poll(void) {
                  peek_y, g[0], b[0], g[1], b[1], g[2], b[2], g[3], b[3], g[4], b[4], g[5], b[5], g[6], b[6], g[7], b[7]);
         peek_x = -1;
     }
-    if (!shot_req) return false;
+    if (!shot_req) return;
     shot_req = false;
     esp_log_level_set("*", ESP_LOG_NONE); /* nothing between the records */
     vTaskDelay(pdMS_TO_TICKS(20));
@@ -232,7 +232,6 @@ bool debug_poll(void) {
     con_write("E", 1);
     con_drain();
     esp_log_level_set("*", ESP_LOG_INFO);
-    return false;
 }
 
 void debug_flush(const lv_area_t *a, const lv_color_t *px) {

@@ -13,6 +13,11 @@
 void lvport_init(void);
 /* Advance LVGL's clock, then run its timers (input, refresh, animations). */
 void lvport_tick(void);
+/* Only the touch input: a read and its events (redraws wait for the next
+ * lv_refr_now or lvport_tick). */
+void lvport_input(void);
+/* A press is in progress (until LIFT_READS reads without a point). */
+bool lvport_touching(void);
 extern volatile uint32_t lvport_flush_us; /* time the CPU waited on DMA */
 /* In an LV_EVENT_GESTURE handler (sent to the active screen): the swipe's
  * direction. LVGL's lv_indev_get_gesture_dir() does not know our swipes. */

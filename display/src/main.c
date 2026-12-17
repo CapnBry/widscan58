@@ -33,14 +33,13 @@ static const char *TAG = "main";
 
 static void ui_task(void *arg) {
     touch_cal_boot(); /* a board that needs it and has no calibration yet */
-    TickType_t wake = xTaskGetTickCount();
     uint32_t t_stats = now_ms(), frames = 0, prev_bytes = 0, prev_rects = 0, prev_flush = 0, prev_polls = 0;
     pano_stats_t prev = pano_stats;
     uint64_t upd_us = 0, refr_us = 0;
     uint32_t refr_max = 0;
     bool lit = false;
     for (;;) {
-        if (debug_poll()) wake = xTaskGetTickCount(); /* held, e.g. touchcal */
+        debug_poll();
         button_poll();
         int64_t t0 = esp_timer_get_time();
         ui_update();
@@ -84,7 +83,10 @@ static void ui_task(void *arg) {
             frames = 0;
             t_stats = t;
         }
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(LOOP_MS));
+        /* Monitor mode: passes after the scan's rotations, each with the
+         * whole band; lap timer mode keeps the scan's samples even. */
+        bool sync = host_state() == HOST_READY && host_mode() == MODE_MONITOR;
+        while (!hostlink_ui_next(LOOP_MS, sync, lvport_touching())) lvport_input();
     }
 }
 

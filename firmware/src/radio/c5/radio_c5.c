@@ -30,11 +30,14 @@
  * of static sections. */
 SOC_RESERVE_MEMORY_REGION(0x40820000, 0x40840000, widscan58_rf_dump);
 #define IQ_BUFFER ((uint32_t *)0x40830000)
-/* The lower half: DSP tables and scratch (radio_dsp_region, psd and FFTEVAL
- * use ~37 KiB), then our own caches (cal cache, gain tables), here rather
- * than in static RAM or the heap. A capture leaves it alone; it is not
- * accessible during one. */
-#define DSP_REGION_BYTES 0xa000u
+/* The lower half: the DSP area (radio_dsp_region: psd's buffers,
+ * PSD_REGION_BYTES, then the scanner's scan_bank_t), then our own caches (gain
+ * tables, cal cache) from RADIO_RAM up, here rather than in static RAM or the
+ * heap; the rest of it is free. A capture leaves it alone, but the CPU cannot
+ * reach any of the bank until the capture hands it back: reads return junk
+ * and writes are dropped, without a fault (docs/claude-log.md, 2026-12-17).
+ * Only the task running the capture may keep data here. */
+#define DSP_REGION_BYTES 0x58f0u /* 14,080 + 8,680 at PSD_MAX_FFT 1024, rounded up to 16 */
 #define RADIO_RAM ((uint8_t *)0x40820000 + DSP_REGION_BYTES)
 #define RADIO_RAM_BYTES (0x10000u - DSP_REGION_BYTES)
 #define IQ_WORDS 16380u
@@ -707,11 +710,6 @@ esp_err_t radio_init(void) {
 void *radio_dsp_region(size_t *bytes) {
     if (bytes) *bytes = DSP_REGION_BYTES;
     return (void *)0x40820000;
-}
-
-uint32_t *radio_sample_buffer(unsigned *max_words) {
-    if (max_words) *max_words = 0x10000u / 4u; /* 0x40830000 up to the end of the reserved bank */
-    return IQ_BUFFER;
 }
 
 void radio_reboot_to_bootloader(void) {

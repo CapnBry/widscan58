@@ -142,7 +142,7 @@ static void test_fft_r4_full_scale_no_overflow(void) {
 }
 
 static void test_metrics_db(void) {
-    metrics_init();
+    metrics_init(NULL);
     for (int it = 0; it < 100000; it++) {
         float v = (float)(rand() / (double)RAND_MAX) * powf(10, (rand() % 380) / 10.0f - 19);
         if (v <= 1e-20f) continue;
@@ -157,7 +157,7 @@ static void test_metrics_tone(void) {
     enum { N = 1024 };
     static uint32_t p[N], scratch[N];
     static uint8_t valid[N];
-    metrics_init();
+    metrics_init(NULL);
     const float bin = 78125.0f;
     for (unsigned k = 0; k < N; k++) {
         p[k] = 1000;
@@ -194,7 +194,7 @@ static void test_metrics_tone(void) {
 
 /* metrics_code_q8: 40 log10(v) in 1/256, integer, across the whole range. */
 static void test_metrics_code_q8(void) {
-    metrics_init();
+    metrics_init(NULL);
     double worst = 0;
     for (double v = 1; v < 1.8e19; v *= 1.0137) {
         uint64_t u = (uint64_t)v;
@@ -213,7 +213,7 @@ static void test_metrics_level(void) {
     enum { N = 1024 };
     static uint32_t p[N], scratch[N];
     static uint8_t valid[N];
-    metrics_init();
+    metrics_init(NULL);
     const float bin = 78125.0f;
     for (unsigned k = 0; k < N; k++) {
         p[k] = 1000;
@@ -256,7 +256,7 @@ static void test_metrics_avg(void) {
     enum { N = 1024 };
     static uint32_t p[N], scratch[N];
     static uint8_t valid[N];
-    metrics_init();
+    metrics_init(NULL);
     const float bin = 78125.0f, chan = -19e6f;
     for (unsigned k = 0; k < N; k++) {
         unsigned rel = (unsigned)abs((int)k - N / 2);

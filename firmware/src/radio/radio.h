@@ -85,13 +85,8 @@ void radio_idle_exit(unsigned depth);
 void radio_sleep(void);
 void radio_wake(void);
 
-/* The capture aperture, for scratch use between captures (it is overwritten
- * by the next radio_capture). */
-uint32_t *radio_sample_buffer(unsigned *max_words);
-
-/* RAM that captures never write, for DSP tables and scratch that must survive
- * them; not accessible during radio_capture. NULL (and 0 bytes) where there
- * is none. */
+/* RAM that captures never write, for DSP state that must survive them; not
+ * accessible during radio_capture. NULL (and 0 bytes) where there is none. */
 void *radio_dsp_region(size_t *bytes);
 
 /* Reboot into the ROM serial bootloader (download mode). Does not return. */

@@ -43,7 +43,6 @@ typedef struct {
     uint16_t spec_bins;
     uint32_t spec_span_hz;   /* one-sided */
     uint8_t spec_detector;   /* 0 mean, 1 max */
-    uint8_t fft_type;        /* psd_fft_t */
     uint32_t max_rotation_hz; /* rotation rate cap (scanner.c, MAX_ROTATION_HZ); 0 = none */
     /* Debug: radio power-down while the rotation throttle waits (radio_idle_enter),
      * when the wait is at least phy_idle_min_us. */
@@ -67,13 +66,12 @@ bool scanner_scanning(bool *rh);
 void scanner_idle_now(void);
 bool scanner_idle(uint32_t *wake_us);
 
-typedef enum { SCAN_REQ_RAWIQ, SCAN_REQ_RECAL, SCAN_REQ_FFTEVAL_SYNTH, SCAN_REQ_FFTEVAL_LIVE } scan_req_type_t;
+typedef enum { SCAN_REQ_RAWIQ, SCAN_REQ_RECAL } scan_req_type_t;
 typedef struct {
     scan_req_type_t type;
     uint32_t lo_khz;
     uint16_t n;
     uint8_t rate_code;
-    int32_t p1, p2, p3;      /* FFTEVAL parameters */
 } scan_request_t;
 bool scanner_request(const scan_request_t *r);
 

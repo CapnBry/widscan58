@@ -55,7 +55,6 @@ command line must start with `A`–`P`, `S` or `T`.
 
 | Command | Purpose |
 |---|---|
-| `FFTTYPE R2\|R4\|S16\|S16R`, `FFTTYPE?` | FFT implementation. Default S16R (rounded 16-bit: esp-sdr's SIMD radix-2 on the S3, a radix-4 kernel elsewhere). R4 is exact float, best for step-on/IMD measurement. On the C5 float FFTs take ~68 ms/hop (no FPU) |
 | `FFT <n>` | FFT size from 64 (S3 up to 2048, C5 up to 1024). Sets the capture to 4 × the size, averaged as 4 Welch segments, in both modes. The web UI offers 64–1024 |
 | `CAPN <samples>`, `SEGMENTS <n>` | Monitor mode debug overrides of capture length (from 256) and Welch segments; the next `FFT` resets them. Lap timer mode refuses `CAPN` |
 | `METRICS FULL\|RSSI\|SNR`, `METRICS?` | `FULL` (default): everything, `METRICS` frames. `RSSI`: only the RSSI-window power; `SNR`: that plus noise floor and SNR. Both send compact `LEVELS` frames of byte codes (integer math, for lap timing) and do not mask board spurs |
@@ -64,8 +63,6 @@ command line must start with `A`–`P`, `S` or `T`.
 | `SPEC <every_n_hops> <bins> <span_hz> MAX\|MEAN` | Display spectrum rate and resolution (default `SPEC 4 256 <usable span> MAX`: span 40000000 on the C5, 11300000 on the S3). Spectra are N hops apart, N+1 each time the LO sequence would repeat before covering every LO (N sharing a factor with the LO count), so they cycle through all LOs; `SPEC 1`: every hop |
 | `WIN <rssi_hz> <search_hz>` | Per-channel half-widths around the channel center: the RSSI window and the wider search window (peak and center), `search_hz` ≥ `rssi_hz`, at most 20000000. Debug; the profile sets them Power meter mode sets `WIN 15000000 15000000` |
 | `RAWIQ <lo_kHz> <samples> [rate]` | One raw I/Q snapshot (8-bit, auto-scaled) as consecutive 1024-sample `RAWIQ` frames (header: total `n` and this chunk's `offset`). At most `rawiq_max` samples (16380 on both targets). On the C5 `lo_kHz` must be a multiple of 1000 |
-| `FFTEVAL SYNTH <noise×100> <tone_dBFS×10> <reps>` | Compare all FFT types on synthetic samples against float R4 (R2 for sizes that are not a power of 4) |
-| `FFTEVAL LIVE <lo_kHz> <reps>` | The same on live samples. A type that cannot load says `FFTEVAL … <type> ERR <error>` |
 
 ## Protocol and lap timer mode
 

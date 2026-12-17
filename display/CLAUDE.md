@@ -107,7 +107,12 @@ list (a missing source shows up as an undefined reference at link time).
   main task (`app_main` never returns, its 8 KB stack already there), so
   boot needs no second 8 KB block of internal heap: lowest free heap 16.0
   KB instead of 7.8 (2026-12-17; IDF frees the main task's stack when
-  `app_main` returns, so the steady state is the same). In monitor
+  `app_main` returns, so the steady state is the same). With the float
+  FFTs gone and the scanner's DSP buffers in the RF capture bank
+  (../docs/claude-firmware.md, static RAM), lap timer mode after boot
+  (2026-12-17): 46.7 KB of internal heap free, largest block 27.6 KB,
+  lowest since boot 18.8 KB, against 19.0 / 15.4 / 16.0 KB before. The
+  lowest point comes earlier in boot than those buffers. In monitor
   mode the UI runs between hops (`sync`, from `main.c`; in the other
   modes the two take turns by the tick, which in lap timer mode keeps
   the longest gap between sweeps ~6.5 ms instead of the ~19 ms of a lap

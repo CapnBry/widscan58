@@ -14,7 +14,6 @@
 #include "link.h"
 #include "metrics.h"
 #include "psd.h"
-#include "fft_eval.h"
 #include "rh.h"
 #include "scanner.h"
 
@@ -52,9 +51,27 @@ typedef struct {
     metrics_avg_t avg; /* time-averaged occupancy: peak, center, occupied band */
 } channel_state_t;
 
+/* Data only the scan task uses (sp->bank): in radio_dsp_region() after psd's
+ * part where it fits, else the heap. In the RF dump bank the CPU cannot reach
+ * it during a capture, so nothing another task or an interrupt touches
+ * belongs here. */
+#define SPEC_CODES_MAX 1024
+/* What do_hop uses first: RISC-V loads and stores reach 2 KB from a base, and
+ * fields beyond that cost extra instructions at every use. */
+typedef struct {
+    plan_t plan;
+    psd_iq_t iq[PROFILE_MAX_CHANNELS];
+    channel_state_t ch[PROFILE_MAX_CHANNELS];
+    uint8_t spec_codes[SPEC_CODES_MAX];
+    uint8_t log2_frac[256];
+    uint16_t log2_dev[METRICS_LOG2_DEV_N]; /* metrics_log2_dev */
+    uint32_t scratch[PSD_MAX_FFT];
+} scan_bank_t;
+_Static_assert(PSD_REGION_BYTES % 16 == 0, "scan_bank_t alignment");
+
 typedef struct {
     scan_config_t cfg;
-    plan_t plan;
+    scan_bank_t *bank;
     unsigned hop;
     bool scanning;
     bool asleep;         /* radio_sleep: idle until the scan runs again */
@@ -62,14 +79,10 @@ typedef struct {
     int64_t stopped_us;  /* when the scan last stopped, or a request ran */
     uint32_t wake_us;    /* the last radio_wake */
     uint32_t tuned_lo_khz; /* LO the radio was last tuned to by do_hop; 0 = unknown */
-    channel_state_t ch[PROFILE_MAX_CHANNELS];
-    psd_iq_t iq[PROFILE_MAX_CHANNELS]; /* per plan hop (one LO each) */
     float floor_bias;
     int32_t floor_bias_q8;   /* the same as metrics_input_t.floor_bias_q8 */
     float centroid_ratio;
-    uint32_t *scratch;
     uint32_t seq_metrics, seq_spectrum; /* seq_metrics counts FRAME_LEVELS too */
-    uint8_t spec_codes[1024];
     /* Display spectrum cadence: every spec_every hops, one hop later after
      * spec_cycle spectra when that is less than the plan's LOs, so that it
      * moves on to the others. */
@@ -140,10 +153,6 @@ void scanner_defaults(const profile_t *p, scan_config_t *c) {
     c->spec_bins = 256;
     c->spec_span_hz = p->usable_hz;
     c->spec_detector = 1;
-    /* esp-sdr's rounded 16-bit FFT with block-floating-point scaling: ~6x faster
-     * FFT than float, within ~0.1-0.3 dB per bin. Caveat: a strong signal in the
-     * same capture makes weak bins read ~1-1.4 dB low (R4 has no such limit). */
-    c->fft_type = PSD_FFT_S16R;
     c->max_rotation_hz = MAX_ROTATION_HZ;
 }
 
@@ -177,31 +186,29 @@ static void apply_config(void) {
     bool channels_changed = sp->cfg.nch != shared.nch || memcmp(sp->cfg.ch, shared.ch, sizeof(shared.ch));
     bool measure_changed = profile_changed || channels_changed || sp->cfg.nfft != shared.nfft ||
                            sp->cfg.rssi_hz != shared.rssi_hz || sp->cfg.metrics_mode != shared.metrics_mode;
-    bool spec_changed = sp->cfg.spec_every != shared.spec_every || sp->plan.nhops != shared_plan.nhops;
+    bool spec_changed = sp->cfg.spec_every != shared.spec_every || sp->bank->plan.nhops != shared_plan.nhops;
     sp->cfg = shared;
-    sp->plan = shared_plan;
+    sp->bank->plan = shared_plan;
     sp->psd_error_reported = false;
     dirty = false;
     xSemaphoreGive(lock);
-    if (measure_changed) memset(sp->ch, 0, sizeof(sp->ch));
-    memset(sp->iq, 0, sizeof(sp->iq)); /* the plan, gain or calibration may have changed */
-    if (sp->hop >= sp->plan.nhops) sp->hop = 0;
+    if (measure_changed) memset(sp->bank->ch, 0, sizeof(sp->bank->ch));
+    memset(sp->bank->iq, 0, sizeof(sp->bank->iq)); /* the plan, gain or calibration may have changed */
+    if (sp->hop >= sp->bank->plan.nhops) sp->hop = 0;
     if (spec_changed) {
         /* N hops apart, the spectra step through the LOs gcd(N, nhops) at a
          * time and repeat after nhops / gcd of them. */
-        unsigned a = sp->cfg.spec_every, b = sp->plan.nhops;
+        unsigned a = sp->cfg.spec_every, b = sp->bank->plan.nhops;
         while (b) {
             unsigned t = a % b;
             a = b;
             b = t;
         }
-        sp->spec_cycle = a ? (uint16_t)(sp->plan.nhops / a) : 0;
+        sp->spec_cycle = a ? (uint16_t)(sp->bank->plan.nhops / a) : 0;
         sp->spec_countdown = sp->cfg.spec_every;
         sp->spec_k = 0;
     }
     sp->tuned_lo_khz = 0; /* settings below (recalibration mode) apply at the next tune */
-    psd_set_fft((psd_fft_t)sp->cfg.fft_type);
-    psd_release_unused();
     radio_set_filter(sp->cfg.filter);
     radio_set_gain(sp->cfg.gain_mode, sp->cfg.gain);
     radio_set_recal(sp->cfg.recal, (sp->cfg.profile->band_lo_khz + sp->cfg.profile->band_hi_khz) / 2);
@@ -214,15 +221,14 @@ static void apply_config(void) {
 }
 
 /* log2(1 + i/256) * 256, for spectrum codes without per-bin float math. */
-static uint8_t log2_frac[256];
-static void log2_frac_init(void) {
+static void log2_frac_init(uint8_t log2_frac[256]) {
     for (unsigned i = 0; i < 256; i++) log2_frac[i] = (uint8_t)lrintf(log2f(1.0f + i / 256.0f) * 256.0f);
 }
 
 /* Spectrum code (frame_spectrum_t: dBFS = code / 2 - 127.5, clamped to 0..255)
  * of v * scale, with code256_scale = (20 log10(scale) + 255) * 256:
  * code = 2 dB + 255 = 6.0206 log2(v) + 20 log10(scale) + 255, to 1/256 code. */
-static uint8_t spectrum_code(uint32_t v, int32_t code256_scale) {
+static uint8_t spectrum_code(uint32_t v, int32_t code256_scale, const uint8_t *log2_frac) {
     if (!v) return 0;
     unsigned e = 31 - (unsigned)__builtin_clz(v);
     uint32_t frac = e >= 8 ? (v >> (e - 8)) & 0xffu : (v << (8 - e)) & 0xffu;
@@ -234,7 +240,7 @@ static uint8_t spectrum_code(uint32_t v, int32_t code256_scale) {
 
 static void emit_spectrum(const psd_result_t *psd, uint32_t lo_khz) {
     const scan_config_t *c = &sp->cfg;
-    unsigned nout = c->spec_bins > sizeof(sp->spec_codes) ? sizeof(sp->spec_codes) : c->spec_bins;
+    unsigned nout = c->spec_bins > SPEC_CODES_MAX ? SPEC_CODES_MAX : c->spec_bins;
     float span = c->spec_span_hz;
     if (span > psd->bin_hz * psd->nfft / 2) span = psd->bin_hz * psd->nfft / 2;
     int half = (int)(psd->nfft / 2);
@@ -245,6 +251,9 @@ static void emit_spectrum(const psd_result_t *psd, uint32_t lo_khz) {
     if (nout > nin) nout = nin;
     float stride = (float)nin / nout;
     const int32_t code256_scale = (int32_t)lrintf((20.0f * log10f(psd->scale) + 255.0f) * 256.0f);
+    /* Locals: the byte stores below may alias sp, which would reload it per bin. */
+    uint8_t *codes = sp->bank->spec_codes;
+    const uint8_t *log2_frac = sp->bank->log2_frac;
     for (unsigned j = 0; j < nout; j++) {
         int a = k0 + (int)(j * nin / nout), b = k0 + (int)((j + 1) * nin / nout);
         if (b <= a) b = a + 1;
@@ -260,7 +269,7 @@ static void emit_spectrum(const psd_result_t *psd, uint32_t lo_khz) {
             count++;
         }
         uint64_t v = count ? (c->spec_detector ? acc : acc / count) : any;
-        sp->spec_codes[j] = spectrum_code(v > UINT32_MAX ? UINT32_MAX : (uint32_t)v, code256_scale);
+        codes[j] = spectrum_code(v > UINT32_MAX ? UINT32_MAX : (uint32_t)v, code256_scale, log2_frac);
     }
     frame_spectrum_t h = {
         .seq = sp->seq_spectrum++,
@@ -271,7 +280,7 @@ static void emit_spectrum(const psd_result_t *psd, uint32_t lo_khz) {
         .detector = c->spec_detector,
     };
     /* Spectra are optional: keep a quarter of the queue for metrics/replies. */
-    link_frame(FRAME_SPECTRUM, &h, sizeof(h), sp->spec_codes, nout, link_capacity() / 4);
+    link_frame(FRAME_SPECTRUM, &h, sizeof(h), codes, nout, link_capacity() / 4);
 }
 
 static scan_timing_t timing;
@@ -288,7 +297,7 @@ static int64_t finish_hop(const psd_result_t *psd, const plan_hop_t *hop, int64_
         emit_spectrum(psd, hop->lo_khz);
         bool wrap = ++sp->spec_k >= sp->spec_cycle;
         if (wrap) sp->spec_k = 0;
-        sp->spec_countdown = c->spec_every + (wrap && sp->spec_cycle < sp->plan.nhops);
+        sp->spec_countdown = c->spec_every + (wrap && sp->spec_cycle < sp->bank->plan.nhops);
     }
     int64_t t3 = esp_timer_get_time();
     timing = (scan_timing_t){.prep_us = psd->prep_us, .fft_us = psd->fft_us, .power_us = psd->power_us,
@@ -324,7 +333,7 @@ static void do_levels(metrics_input_t *in, const psd_result_t *psd, const plan_h
     in->signal_q8 = (int32_t)lrintf(c->signal_snr_db * METRICS_LEVEL_PER_DB * 256.0f);
     /* The per-bin floor in the header is a spectrum code (0.5 dB, as the spectrum): it sits below the levels' range. */
     const int32_t spec_bin_q8 = (int32_t)lrintf((2.0f * scale_db + 255.0f) * 256.0f);
-    const uint32_t floor_raw = snr ? metrics_floor_raw(in, FLOOR_PERCENTILE, sp->scratch) : 0;
+    const uint32_t floor_raw = snr ? metrics_floor_raw(in, FLOOR_PERCENTILE, sp->bank->scratch) : 0;
     frame_level_t out[PLAN_MAX_PER_LO];
     for (unsigned j = 0; j < hop->nch; j++) {
         metrics_level_t m;
@@ -351,7 +360,7 @@ static void do_levels(metrics_input_t *in, const psd_result_t *psd, const plan_h
         .saturated = clamp_u16(psd->saturated),
         .gain = gm == RADIO_GAIN_HARDWARE ? 255 : (uint8_t)gain_index,
         .hop_index = (uint8_t)sp->hop,
-        .hops = sp->plan.nhops,
+        .hops = sp->bank->plan.nhops,
         .mode = c->metrics_mode,
         .floor_bin = floor_raw ? metrics_code_u8((metrics_code_q8(floor_raw) + sp->floor_bias_q8) / 2 + spec_bin_q8) : 0,
         .nch = hop->nch,
@@ -385,7 +394,7 @@ static __attribute__((noinline)) void smooth_channel(channel_state_t *st, float 
 static IRAM_ATTR void do_hop(void) {
     const scan_config_t *c = &sp->cfg;
     const profile_t *p = c->profile;
-    const plan_hop_t *hop = &sp->plan.hop[sp->hop];
+    const plan_hop_t *hop = &sp->bank->plan.hop[sp->hop];
     int64_t t0 = esp_timer_get_time();
     /* Normally the previous hop already tuned this LO (below). */
     if (sp->tuned_lo_khz != hop->lo_khz) radio_tune(hop->lo_khz);
@@ -400,7 +409,7 @@ static IRAM_ATTR void do_hop(void) {
     }
     int64_t tb = esp_timer_get_time();
     /* Tune the next hop's LO now: it settles while this hop's DSP runs. */
-    const plan_hop_t *next = &sp->plan.hop[sp->hop + 1 < sp->plan.nhops ? sp->hop + 1 : 0];
+    const plan_hop_t *next = &sp->bank->plan.hop[sp->hop + 1 < sp->bank->plan.nhops ? sp->hop + 1 : 0];
     radio_tune(next->lo_khz);
     sp->tuned_lo_khz = next->lo_khz;
     int64_t t2 = esp_timer_get_time();
@@ -410,12 +419,12 @@ static IRAM_ATTR void do_hop(void) {
     psd_result_t psd;
     /* Conjugated: RF above the LO appears at negative baseband frequency on both targets. */
     esp_err_t err = psd_compute(words, c->capture_samples, c->nfft, c->segments, rate, true,
-                                p->usable_hz, c->dc_guard, c->iq_corr ? &sp->iq[sp->hop] : NULL, &psd);
+                                p->usable_hz, c->dc_guard, c->iq_corr ? &sp->bank->iq[sp->hop] : NULL, &psd);
     if (err != ESP_OK) {
         sp->capture_errors++;
         /* Say so once per configuration; otherwise the scanner just goes quiet. */
         if (!sp->psd_error_reported && link_streaming()) {
-            link_printf("ERR psd %s fft %s\n", esp_err_to_name(err), psd_fft_name(psd_get_fft()));
+            link_printf("ERR psd %s\n", esp_err_to_name(err));
             sp->psd_error_reported = true;
         }
         return;
@@ -445,10 +454,10 @@ static IRAM_ATTR void do_hop(void) {
         return;
     }
     metrics_floor_t fl;
-    metrics_floor(&in, FLOOR_PERCENTILE, sp->scratch, &fl);
+    metrics_floor(&in, FLOOR_PERCENTILE, sp->bank->scratch, &fl);
     frame_channel_t out[PLAN_MAX_PER_LO];
     for (unsigned j = 0; j < hop->nch; j++) {
-        channel_state_t *st = &sp->ch[hop->ch[j]];
+        channel_state_t *st = &sp->bank->ch[hop->ch[j]];
         metrics_channel_t m;
         metrics_channel(&in, &fl, hop->offset_hz[j], &st->avg, &m);
         if (psd.saturated) m.flags |= CHF_SATURATED;
@@ -486,7 +495,7 @@ static IRAM_ATTR void do_hop(void) {
         .dc_cdb = cdb(metrics_db(dc)),
         .gain = gm == RADIO_GAIN_HARDWARE ? 255 : (uint8_t)gain_index,
         .hop_index = (uint8_t)sp->hop,
-        .hops = sp->plan.nhops,
+        .hops = sp->bank->plan.nhops,
         .nch = hop->nch,
     };
     link_frame(FRAME_METRICS, &h, sizeof(h), out, hop->nch * sizeof(frame_channel_t), 0);
@@ -568,63 +577,6 @@ static void do_rawiq(const scan_request_t *r) {
             return;
         }
     }
-}
-
-/* FFT A/B evaluation: every FFT path on identical samples, averaged over reps.
- * SYNTH: p1 = noise rms x100 (counts), p2 = tone dBFS x10 (<= -2000: none), p3 = reps.
- * LIVE:  lo_khz, p3 = reps (real captures at the current acquisition settings). */
-static void do_fft_eval(const scan_request_t *r) {
-    const scan_config_t *c = &sp->cfg;
-    const float rate = radio_caps()->rates_hz[c->rate_code];
-    const unsigned n = c->capture_samples;
-    if (n > 8192) {
-        link_text("ERR ffteval_capn\n"); /* the evaluation uses the aperture above 8192 words */
-        return;
-    }
-    uint32_t *buf = radio_sample_buffer(NULL);
-    unsigned reps = r->p3 < 1 ? 1 : r->p3 > 64 ? 64 : (unsigned)r->p3;
-    fft_eval_result_t acc[PSD_FFT_COUNT] = {0}, one[PSD_FFT_COUNT];
-    for (unsigned rep = 0; rep < reps; rep++) {
-        const uint32_t *words = buf;
-        if (r->type == SCAN_REQ_FFTEVAL_SYNTH) {
-            fft_eval_synth(buf, n, rate, r->p2 / 10.0f, 3.217e6f, r->p1 / 100.0f, 0x9e3779b9u * (rep + 1));
-        } else {
-            radio_tune(r->lo_khz);
-            if (radio_capture(n, c->rate_code, c->settle_us, &words, NULL) != ESP_OK) {
-                link_text("ERR capture\n");
-                return;
-            }
-        }
-        fft_eval_run(words, n, c->nfft, c->segments, rate, c->profile->usable_hz, one);
-        for (unsigned t = 0; t < PSD_FFT_COUNT; t++) {
-            acc[t].type = one[t].type;
-            if (one[t].err != ESP_OK) acc[t].err = one[t].err;
-            acc[t].floor_db += one[t].floor_db / reps;
-            acc[t].tone_db += one[t].tone_db / reps;
-            acc[t].spur_db += one[t].spur_db / reps;
-            acc[t].diff_mean_db += one[t].diff_mean_db / reps;
-            acc[t].diff_rms_db += one[t].diff_rms_db / reps;
-            acc[t].floor_rel_db += one[t].floor_rel_db / reps;
-            if (one[t].diff_max_db > acc[t].diff_max_db) acc[t].diff_max_db = one[t].diff_max_db;
-            acc[t].fft_us += one[t].fft_us / reps;
-            acc[t].psd_us += one[t].psd_us / reps;
-        }
-    }
-    psd_release_unused(); /* the evaluation loaded every implementation */
-    for (unsigned t = 0; t < PSD_FFT_COUNT; t++) {
-        if (acc[t].err != ESP_OK) {
-            link_printf("FFTEVAL %s %s ERR %s\n", r->type == SCAN_REQ_FFTEVAL_SYNTH ? "SYNTH" : "LIVE",
-                        psd_fft_name(acc[t].type), esp_err_to_name(acc[t].err));
-            continue;
-        }
-        link_printf("FFTEVAL %s %s tone %.2f floor %.2f spur %.2f sfdr %.2f rel %.3f dmean %.3f drms %.3f dmax %.2f fft_us %u psd_us %u\n",
-                    r->type == SCAN_REQ_FFTEVAL_SYNTH ? "SYNTH" : "LIVE", psd_fft_name(acc[t].type),
-                    (double)acc[t].tone_db, (double)acc[t].floor_db, (double)acc[t].spur_db,
-                    (double)(acc[t].tone_db - acc[t].spur_db), (double)acc[t].floor_rel_db,
-                    (double)acc[t].diff_mean_db, (double)acc[t].diff_rms_db, (double)acc[t].diff_max_db,
-                    (unsigned)acc[t].fft_us, (unsigned)acc[t].psd_us);
-    }
-    link_text("FFTEVAL END\n");
 }
 
 static void throttle_wake(void *arg) {
@@ -714,16 +666,15 @@ static void scanner_task(void *arg) {
             sp->stopped_us = esp_timer_get_time();
             sp->tuned_lo_khz = 0; /* these tune (or recalibrate) the radio themselves */
             if (req.type == SCAN_REQ_RAWIQ) do_rawiq(&req);
-            else if (req.type == SCAN_REQ_FFTEVAL_SYNTH || req.type == SCAN_REQ_FFTEVAL_LIVE) do_fft_eval(&req);
             else if (req.type == SCAN_REQ_RECAL) {
                 radio_force_recal();
-                memset(sp->iq, 0, sizeof(sp->iq));
+                memset(sp->bank->iq, 0, sizeof(sp->bank->iq));
                 link_text("OK RECAL\n");
             }
         }
         int64_t now = esp_timer_get_time();
         if (now - sp->window_start >= TELEMETRY_US) emit_telemetry(now);
-        if (!sp->cfg.running || !sp->plan.nhops) {
+        if (!sp->cfg.running || !sp->bank->plan.nhops) {
             if (sp->scanning) sp->stopped_us = now;
             sp->scanning = false;
             sp->w_rot_from = now; /* a restart's first rate leaves the stop out */
@@ -742,7 +693,7 @@ static void scanner_task(void *arg) {
         sp->scanning = true;
         do_hop();
         bool lower_ready = false; /* a task below this one has work */
-        bool rotation_end = ++sp->hop >= sp->plan.nhops;
+        bool rotation_end = ++sp->hop >= sp->bank->plan.nhops;
         if (rotation_end) {
             sp->hop = 0;
             sp->rotations++;
@@ -773,14 +724,19 @@ static void scanner_task(void *arg) {
 }
 
 esp_err_t scanner_init(void) {
-    log2_frac_init();
-    metrics_init();
     lock = xSemaphoreCreateMutex();
     requests = xQueueCreate(4, sizeof(scan_request_t));
     sp = heap_caps_calloc(1, sizeof(*sp), MALLOC_CAP_INTERNAL);
     if (!sp) return ESP_ERR_NO_MEM;
-    sp->scratch = heap_caps_malloc(PSD_MAX_FFT * sizeof(*sp->scratch), MALLOC_CAP_INTERNAL);
-    if (!sp->scratch) return ESP_ERR_NO_MEM;
+    size_t region_bytes;
+    uint8_t *region = radio_dsp_region(&region_bytes);
+    sp->bank = region && region_bytes >= PSD_REGION_BYTES + sizeof(scan_bank_t)
+                   ? (scan_bank_t *)(region + PSD_REGION_BYTES)
+                   : heap_caps_malloc(sizeof(scan_bank_t), MALLOC_CAP_INTERNAL);
+    if (!sp->bank) return ESP_ERR_NO_MEM;
+    memset(sp->bank, 0, sizeof(*sp->bank));
+    log2_frac_init(sp->bank->log2_frac);
+    metrics_init(sp->bank->log2_dev);
     scanner_defaults(profile_default(radio_caps()->target), &shared);
     plan_build(shared.profile, shared.ch, shared.nch, shared.enabled, shared.mode, &shared_plan);
     sp->cfg.profile = NULL; /* force a full apply */

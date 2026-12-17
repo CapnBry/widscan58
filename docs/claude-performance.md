@@ -8,14 +8,11 @@ Hop times, update rates, the rotation throttle and current draw. Overview in
 
 All 8 channels (4 pair LOs), 4096 samples at 80 MS/s, 4 × 1024-point Welch:
 
-| FFT | Hop | Updates per channel |
+| Setting | Hop | Updates per channel |
 |---|---:|---:|
-| S16R (default) | ~4.0 ms (tune 0.23, DSP 3.65) | ~60 /s |
-| S16 | ~6.4 ms (DSP 5.6) | ~39 /s |
-| R4 / R2 (soft float, no FPU) | ~65 / ~67 ms | ~3.8 / ~3.7 /s |
-| S16R, `FFT 256` (4 × 256-point, 312.5 kHz bins) | ~2.1 ms (DSP 1.2) | ~122 /s |
-| S16, `FFT 256` | ~2.35 ms (DSP 1.6) | ~106 /s |
-| S16R, `FFT 128`, `CAPN 512` (4 × 128-point, 625 kHz bins), `SPEC 0` | ~1.69 ms (DSP 0.90) | ~143 /s |
+| Default | ~4.0 ms (tune 0.23, DSP 3.65) | ~60 /s |
+| `FFT 256` (4 × 256-point, 312.5 kHz bins) | ~2.1 ms (DSP 1.2) | ~122 /s |
+| `FFT 128`, `CAPN 512` (4 × 128-point, 625 kHz bins), `SPEC 0` | ~1.69 ms (DSP 0.90) | ~143 /s |
 | the same, `METRICS SNR` | ~0.73 ms (tune 0.23, DSP 0.47) | ~318 /s |
 | the same, `METRICS RSSI` | ~0.71 ms (tune 0.23, DSP 0.45) | ~332 /s |
 | `METRICS RSSI`, `FFT 128`, `SEGMENTS 2`, `CAPN 256` | ~0.96 ms (DSP 0.35) | ~248 /s |
@@ -69,12 +66,10 @@ radio power-down"). Measure current with the meter's energy counter, not its
 
 | Setup | Updates per channel |
 |---|---:|
-| All 8 channels (4 pair LOs), S16R FFT (default) | ~64 /s |
-| All 8 channels, R4 FFT | ~57 /s |
-| One channel, or one neighbouring pair (1 LO: the tune is skipped) | ~445 /s (S16R), ~344 /s (R4) |
+| All 8 channels (4 pair LOs) | ~64 /s |
+| One channel, or one neighbouring pair (1 LO: the tune is skipped) | ~445 /s |
 
 - A hop with 4 LOs: about 0.83 ms tune (median; bursty long tunes add
-  ~15 %), 0.17 ms capture (4096 samples at 40 MS/s), about 2.2 ms DSP with
-  S16R.
+  ~15 %), 0.17 ms capture (4096 samples at 40 MS/s), about 2.2 ms DSP.
 - The display spectrum is sent every 4th hop by default (`SPEC`), one hop
   later each time the LOs would repeat: every 5th hop with 4 LOs.

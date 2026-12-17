@@ -9,11 +9,15 @@
 #define IRAM_ATTR /* host builds (test/) */
 #endif
 
-uint16_t metrics_log2_dev[257];
+uint16_t *metrics_log2_dev;
 
-void metrics_init(void) {
-    for (unsigned i = 0; i <= 256; i++)
+bool metrics_init(uint16_t *table) {
+    if (!table) table = metrics_log2_dev ? metrics_log2_dev : malloc(METRICS_LOG2_DEV_N * sizeof(*table));
+    if (!table) return false;
+    metrics_log2_dev = table;
+    for (unsigned i = 0; i < METRICS_LOG2_DEV_N; i++)
         metrics_log2_dev[i] = (uint16_t)lrint((log2(1.0 + i / 256.0) - i / 256.0) * 65536.0);
+    return true;
 }
 
 /* Hoare quickselect: k-th smallest of a[0..n). Reorders a. */

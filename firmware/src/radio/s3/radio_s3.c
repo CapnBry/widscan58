@@ -212,11 +212,6 @@ void *radio_dsp_region(size_t *bytes) {
     return NULL;
 }
 
-uint32_t *radio_sample_buffer(unsigned *max_words) {
-    if (max_words) *max_words = 0x10000u / 4u; /* whole reserved 64 KiB */
-    return IQ_BUFFER;
-}
-
 void radio_idle_enter(unsigned depth) { (void)depth; }
 void radio_idle_exit(unsigned depth) { (void)depth; }
 void radio_sleep(void) {}

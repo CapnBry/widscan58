@@ -23,7 +23,6 @@ set(WIDSCAN58_SOURCES
     "${WIDSCAN58_DIR}/scan/lap.c"
     "${WIDSCAN58_DIR}/scan/scanner.c"
     "${WIDSCAN58_DIR}/dsp/psd.c"
-    "${WIDSCAN58_DIR}/dsp/fft_eval.c"
     "${WIDSCAN58_DIR}/radio/phy_stubs.c")
 # Public: include/ (widscan58.h, the API; frames.h, the wire protocol).
 set(WIDSCAN58_INCLUDE_DIRS "${WIDSCAN58_DIR}/include")

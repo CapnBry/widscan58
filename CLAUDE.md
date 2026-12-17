@@ -25,7 +25,7 @@ keep that for anything new that is copied or derived from it.
 
 | Path | What |
 |---|---|
-| `firmware/` | PlatformIO + ESP-IDF 5.5.5 (pioarduino). `src/radio/` is the only target-specific code: tuning, calibration, raw capture, idle. `src/scan/`: scan planner (channels → LOs), scanner task, metrics, lap detection (`lap.c`), band profiles. `src/dsp/`: FFTs (S16R default). `src/proto/`: text commands and frames (`commands.c`), RotorHazard node protocol (`rh.c`), the output queue and framing (`link.c`) over the USB/UART transport (`link_serial.c`). `src/widscan58.cmake` is the scanner's build recipe (sources, requirements, linker fragments and wraps), shared with `display/`; `src/include/` holds its public headers (`widscan58.h`: boot, start, the link's transport; `frames.h`: the wire protocol). |
+| `firmware/` | PlatformIO + ESP-IDF 5.5.5 (pioarduino). `src/radio/` is the only target-specific code: tuning, calibration, raw capture, idle. `src/scan/`: scan planner (channels → LOs), scanner task, metrics, lap detection (`lap.c`), band profiles. `src/dsp/`: Welch PSD on one FFT, S16R (rounded 16-bit). `src/proto/`: text commands and frames (`commands.c`), RotorHazard node protocol (`rh.c`), the output queue and framing (`link.c`) over the USB/UART transport (`link_serial.c`). `src/widscan58.cmake` is the scanner's build recipe (sources, requirements, linker fragments and wraps), shared with `display/`; `src/include/` holds its public headers (`widscan58.h`: boot, start, the link's transport; `frames.h`: the wire protocol). |
 | `web/` | Vite + TypeScript dashboard over Web Serial: monitor, lap timer and power meter pages, simulator, bridge client, record/replay, in-page flasher, PWA. |
 | `display/` | Stand-alone display on the C5's host UART (ESP32-2432S028R "Cheap Yellow Display"; an LCDwiki 3.5" ESP32-S3 board in progress). Own notes: [display/CLAUDE.md](display/CLAUDE.md). |
 | `tools/` | Python/shell host tools: CLI client, serial↔WebSocket bridge, flashing, RotorHazard check, lap captures, power calibration, VTX power sweeps. |
@@ -46,7 +46,7 @@ CPU on the crystal) 1 s after scanning stops.
 
 - The scan loop runs from IRAM; mark new hot-path functions `IRAM_ATTR` (or
   place them in `hot_iram.lf`).
-- Static RAM below the RF dump bank is down to a few hundred bytes: put new
+- Static RAM below the RF dump bank is down to ~2.5 KB: put new
   state on the heap. A link error "RF dump bank overlaps BSS" means it ran out.
 - The firmware calls private PHY functions: run `tools/check_phy_abi.sh`
   before changing the platform/IDF version.

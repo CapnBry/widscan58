@@ -10,21 +10,6 @@
 #define PSD_MAX_FFT 2048
 #endif
 
-/* FFT implementation used by psd_compute (all esp-dsp, S3-optimised where available). */
-typedef enum {
-    PSD_FFT_F32_R2 = 0, /* float radix-2 (dsps_fft2r_fc32) */
-    PSD_FFT_F32_R4 = 1, /* float radix-4 (dsps_fft4r_fc32); power-of-4 sizes only, else R2 */
-    PSD_FFT_S16 = 2,    /* 16-bit fixed radix-2, scaled 1/2 per stage (dsps_fft2r_sc16) */
-    PSD_FFT_S16R = 3,   /* rounded 16-bit: esp-sdr's S3 SIMD radix-2, fft_r4_sc16.h elsewhere */
-    PSD_FFT_COUNT
-} psd_fft_t;
-void psd_set_fft(psd_fft_t type);
-psd_fft_t psd_get_fft(void);
-const char *psd_fft_name(psd_fft_t type);
-/* Tables and work buffers load on demand per FFT type. Release everything the
- * selected type does not need (FFTEVAL loads all of them temporarily). */
-void psd_release_unused(void);
-
 /* psd_compute uses at most this many segments (the SEGMENTS limit). */
 #define PSD_MAX_SEGMENTS 64
 
@@ -41,10 +26,9 @@ typedef struct {
     uint32_t prep_us, fft_us, power_us; /* time breakdown */
 } psd_result_t;
 
-/* Where radio_dsp_region() exists, psd keeps the float FFT tables, work
- * buffer and per-segment sums in its first PSD_REGION_BYTES; the rest is
- * free for others. */
-#define PSD_REGION_BYTES (29 * 1024)
+/* Where radio_dsp_region() exists, psd keeps all its buffers in its first
+ * PSD_REGION_BYTES (psd.c, REGION_*); the rest is free for others. */
+#define PSD_REGION_BYTES (13 * PSD_MAX_FFT + 12 * PSD_MAX_SEGMENTS)
 
 /* Digital IQ imbalance correction, one state per LO. The I/Q gain ratio and
  * correlation are averaged over segments (each segment's mean removed), the

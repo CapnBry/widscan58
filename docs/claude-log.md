@@ -19,12 +19,11 @@ gain; background panorama sweep.
 
 ## Log
 
-**Status (2026-10-06, S3).** FFT accuracy: S16R (rounded 16-bit,
-block-floating-point) is within 0.1–0.3 dB RMS of float on noise, but next to a
-strong signal weak bins read 1–1.4 dB low; use `FFTTYPE R4` for step-on/IMD
-work. USB writes chunked to 4 KiB (the driver drops larger ones). Code
-placement: from flash, hop times moved ~10 % between builds with no code
-change (fixed by IRAM, 2026-10-13).
+**Status (2026-10-06, S3).** FFT accuracy: S16R is within 0.1–0.3 dB RMS of
+float on noise; next to a strong signal weak bins read 1–1.4 dB low. USB
+writes chunked to 4 KiB (the driver drops larger ones). Code placement: from
+flash, hop times moved ~10 % between builds with no code change (fixed by
+IRAM, 2026-10-13).
 
 **Open: flashing reliability (S3).** Uploads sometimes fail mid-image and
 leave it unbootable. Recovery: hold BOOT, tap EN, `tools/flash.sh --manual`
@@ -176,3 +175,21 @@ UI passes between rotations (rotation hook): monitor R1–R8 `SPEC 1 96`
 against ~13.7 complete updates/s at `SPEC 2` interleaved. `SPEC 1` now sends
 a spectrum every hop. Lap timer mode skips the pause (it held the scan
 17–19 ms per lap screen update): 359–370 sweeps/s, longest gap ~6 ms.
+
+**S16R only (2026-12-17).** Other FFTs, `FFTTYPE`, `FFTEVAL` removed. C5:
+static RAM free 8 → 1,688 B, heap +7.3 KB, same hop. psd's buffers and the
+scanner scratch then moved into the bank's DSP area: free heap 28.0 → 45.5 KB,
+hop unchanged (4.05 ms, 61 rotations/s). Channel states and spectrum codes
+followed (`scan_bank_t`, `sp->bank`): 48.8 KB free, hop unchanged. Then the plan, IQ
+state and the two log2 tables (static RAM free 2,576 B): 50.1 KB free.
+
+**Bank access during a capture (2026-12-17, C5).** Temporary probe in the
+dump's wait loop and after the dump (bank still the modem's), all six rates,
+4096 and 16380 samples, 15,600 captures: all ~6.3 M CPU reads of the bank
+(free lower half, live gain/cal/DSP words, upper-half tail, guard and sample
+words) returned one of four fixed words chosen by address bits 3:2
+(0x265735ea, 0x47aa90e7, 0x9c8d8a21, 0x10875e0a); all ~6.3 M writes were
+dropped, landing nowhere else in the bank or the capture. No fault, no
+stall (5 cycles, as the heap). Captures unaffected: no fill/guard errors,
+same power and DC as probe-off controls, elapsed +1–3 µs (loop exit
+latency). So the bank holds only data of the task running the capture.

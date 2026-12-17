@@ -160,7 +160,8 @@ fixed up digitally (below).
    to I; image rejection from the PHY's 20–40 dB to 50+ dB, which pair mode
    needs, since a channel at −19 MHz images 1 MHz from its partner at +18),
    Hann window, optional conjugate.
-4. Welch PSD: `SEGMENTS` FFTs (S16R by default), linear accumulation. DC bins
+4. Welch PSD: `SEGMENTS` FFTs (S16R, the only FFT: rounded 16-bit with
+   block-floating-point input), linear accumulation. DC bins
    are excluded from the metrics (`CHF_DC_IN_SEARCH`), board spurs masked
    (`CHF_SPUR`).
 5. Noise floor: 20th percentile of the valid bins (`FLOOR_PERCENTILE`),
@@ -219,13 +220,24 @@ function too.
 PlatformIO does not regenerate `sections.ld` when a `.lf` file changes:
 delete `.pio/build/esp32c5/sections.ld` after editing one.
 
-**Static RAM below the RF dump bank (0x40820000) is down to a few hundred
-bytes.** A new static variable or IRAM function can fail the link with
+**Static RAM below the RF dump bank (0x40820000) is down to ~2.5 KB**
+(2,576 B, 2026-12-17). A new static variable or IRAM function can fail the link with
 "RF dump bank overlaps BSS" (`sram_guard.ld`). Where things live instead:
 
 - Scanner state and the command reply buffer: heap.
-- Cal cache and gain tables: the dump bank's lower half (`radio_c5.c`,
-  `RADIO_RAM`).
+- The dump bank's lower half (0x40820000–0x40830000; captures write only
+  the upper half), from the bottom: the DSP area (`radio_dsp_region`,
+  22,768 B: all of psd's buffers, `PSD_REGION_BYTES`, then the scanner's
+  `scan_bank_t` (`sp->bank`): scratch, channel states, spectrum codes, plan, IQ
+  correction state, the `metrics_log2_dev` and `log2_frac` tables; the hop's
+  fields first, since RISC-V reaches only 2 KB from a base and every use of a
+  field past that costs IRAM), the gain
+  tables (6,176 B) and cal cache (5,632 B) from `RADIO_RAM` (`radio_c5.c`),
+  then 30.2 KiB free. Only the scanner task
+  may use it: from the ownership switch until the capture hands the bank
+  back, CPU reads anywhere in it return junk and writes are dropped, with no
+  fault or stall (measured, claude-log.md). Data another task or an interrupt
+  uses needs that task held off during captures first.
 - Lap timer seats: heap (~8 KB for 8).
 - UART interrupt handler, ring buffer and the FreeRTOS setup code only its
   driver uses: flash (`hot_iram.lf`, `widscan58_ringbuf_cold`).
@@ -271,8 +283,8 @@ sent something) instead of reboot-looping.
 - `esp_wifi_stop`: the PHY and its tracking timer off.
 - The CPU moves from 240 MHz on the PLL to the crystal (48 MHz).
 
-USB, the UART, commands and the status LED keep working. Any scan, `RAWIQ` or
-`FFTEVAL` wakes it (`radio_wake`, ~4 ms: CPU back, Wi-Fi started as in
+USB, the UART, commands and the status LED keep working. Any scan or `RAWIQ`
+wakes it (`radio_wake`, ~4 ms: CPU back, Wi-Fi started as in
 `boot.c`, calibration cache cleared, so the first rotation recalibrates).
 `STATUS?` reports `idle` and `wake_us` (the last wake-up).
 

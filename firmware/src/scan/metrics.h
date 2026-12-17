@@ -104,9 +104,12 @@ void metrics_level(const metrics_input_t *in, uint32_t floor_raw, int32_t offset
 /* Mean / q-th percentile of the average of `segments` exponential variates
  * (chi-squared with 2*segments degrees of freedom, scaled). */
 float metrics_percentile_bias(unsigned segments, float q);
-/* log2(1 + i/256) - i/256, in 1/65536: filled by metrics_init(). */
-extern uint16_t metrics_log2_dev[257];
-void metrics_init(void);
+/* log2(1 + i/256) - i/256, in 1/65536: METRICS_LOG2_DEV_N entries, filled by
+ * metrics_init() in the caller's memory (table), or with NULL the heap.
+ * False: no memory. */
+#define METRICS_LOG2_DEV_N 257
+extern uint16_t *metrics_log2_dev;
+bool metrics_init(uint16_t *table);
 
 /* 40 log10(v) * 256: four times the dB of a power v, i.e. level codes
  * (0.25 dB steps) in 1/256. Integer only; v = 0 gives INT32_MIN / 2. */

@@ -240,7 +240,7 @@ static void send_status(const char *keyword) {
               "\"iq_corr\":%d,\"settle_us\":%" PRIu32 ",\"tskip\":%u,\"gain_mode\":\"%s\",\"gain\":%u,\"gain_max\":%u,\"rawiq_max\":%u,"
               "\"recal\":\"%s\",\"metrics\":\"%s\",\"rssi_hz\":%" PRIu32 ",\"search_hz\":%" PRIu32 ",\"dc_guard\":%u,"
               "\"ema_ms\":%u,\"clear_ms\":%u,\"signal_db\":%.1f,\"avg_shift\":%u,\"spec_every\":%u,\"spec_bins\":%u,"
-              "\"spec_span_hz\":%" PRIu32 ",\"spec_detector\":%u,\"fft\":\"%s\",\"plateau\":%u,\"throttle_hz\":%" PRIu32 ","
+              "\"spec_span_hz\":%" PRIu32 ",\"spec_detector\":%u,\"plateau\":%u,\"throttle_hz\":%" PRIu32 ","
               "\"phy_idle\":%u,\"phy_idle_min_us\":%" PRIu32 ",\"idle\":%d,\"wake_us\":%" PRIu32 ",\"link\":\"%s\",\"plan\":[",
               keyword, proto == PROTO_RH ? "RH" : "MONITOR", c.profile->name, c.running, c.enabled, c.mode == PLAN_GROUP ? "GROUP" : "SINGLE",
               c.capture_samples, c.nfft, c.segments, c.rate_code, c.filter, c.iq_corr, c.settle_us, radio_get_tune_skip(),
@@ -248,7 +248,7 @@ static void send_status(const char *keyword) {
               c.recal == RADIO_RECAL_ONCE ? "ONCE" : c.recal == RADIO_RECAL_CACHE ? "CACHE" : "EVERY",
               metrics_mode_name(c.metrics_mode), c.rssi_hz, c.search_hz, c.dc_guard,
               c.ema_ms, c.clear_ms, (double)c.signal_snr_db, c.avg_shift, c.spec_every,
-              c.spec_bins, c.spec_span_hz, c.spec_detector, psd_fft_name((psd_fft_t)c.fft_type),
+              c.spec_bins, c.spec_span_hz, c.spec_detector,
               rh_get_plateau(), c.max_rotation_hz, c.phy_idle, c.phy_idle_min_us,
               idle, wake_us, link_port_name());
     for (unsigned j = 0; j < plan.nhops; j++) {
@@ -326,7 +326,6 @@ static void handle(char *line) {
     scanner_get_config(&c);
     char arg[32], arg2[32];
     uint32_t a, b, d;
-    int32_t sa, sb, sd;
     char extra;
 
     if (!strcmp(line, "INFO")) {
@@ -495,22 +494,6 @@ static void handle(char *line) {
         if (!scanner_request(&r)) link_text("ERR busy\n");
     } else if (sscanf(line, "SYNC %31s %c", arg, &extra) == 1) {
         link_printf("SYNC %s\n", arg);
-    } else if (sscanf(line, "FFTTYPE %31s %c", arg, &extra) == 1 && strcmp(arg, "?")) {
-        unsigned t = 0;
-        while (t < PSD_FFT_COUNT && strcmp(arg, psd_fft_name((psd_fft_t)t))) t++;
-        if (t == PSD_FFT_COUNT) { link_text("ERR ffttype\n"); return; }
-        c.fft_type = (uint8_t)t;
-        scanner_set_config(&c);
-        link_text("OK\n");
-    } else if (!strcmp(line, "FFTTYPE?")) {
-        link_printf("FFTTYPE %s\n", psd_fft_name((psd_fft_t)c.fft_type));
-    } else if (sscanf(line, "FFTEVAL SYNTH %" SCNd32 " %" SCNd32 " %" SCNd32 " %c", &sa, &sb, &sd, &extra) == 3) {
-        scan_request_t r = {.type = SCAN_REQ_FFTEVAL_SYNTH, .p1 = sa, .p2 = sb, .p3 = sd};
-        if (!scanner_request(&r)) link_text("ERR busy\n");
-    } else if (sscanf(line, "FFTEVAL LIVE %" SCNu32 " %" SCNd32 " %c", &a, &sd, &extra) == 2 &&
-               !(a % radio_caps()->lo_step_khz)) {
-        scan_request_t r = {.type = SCAN_REQ_FFTEVAL_LIVE, .lo_khz = a, .p3 = sd};
-        if (!scanner_request(&r)) link_text("ERR busy\n");
     } else if (!strcmp(line, "TIMING?")) {
         scan_timing_t t;
         scanner_timing(&t);

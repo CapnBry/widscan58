@@ -76,7 +76,8 @@ extern void phy_i2c_writeReg(unsigned, unsigned, unsigned, unsigned);
  * 2026-11-07): 40 MHz multiples 2400/2440/2480 and 48 MHz crystal harmonics
  * 2448/2496 (2400 is both), ~7-22 dB over the floor in 19.5 kHz bins, from
  * >= 90 % of the covering LOs; 2360/2520 too, outside the band shown. A 5 GHz
- * LO never sees them, nor a 2.4 GHz one the 5 GHz ones (docs/claude-log.md, Status). */
+ * LO never sees them, nor a 2.4 GHz one the 5 GHz ones (docs/claude-log.md,
+ * 2.4 GHz band on the C5). */
 static const uint32_t c5_spurs_khz[] = {2400000, 2440000, 2448000, 2480000, 2496000,
                                         5600000, 5712000, 5760000, 5920000};
 

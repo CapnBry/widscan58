@@ -1,8 +1,8 @@
 # Performance (measured)
 
 Hop times, update rates, the rotation throttle and current draw. Overview in
-[../CLAUDE.md](../CLAUDE.md); full tables and the FFT accuracy study are in
-claude-log.md (Status).
+[../CLAUDE.md](../CLAUDE.md); the FFT accuracy findings are in claude-log.md
+(Status), full tables in its git history.
 
 ## ESP32-C5
 

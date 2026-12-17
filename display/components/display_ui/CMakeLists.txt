@@ -32,7 +32,9 @@ elseif(IDF_TARGET STREQUAL "esp32c5")
     # The C5 boards: the CST816D touch's I2C, the USB Serial/JTAG
     # console, and the display's zero-initialized state in PSRAM
     # (display_extram.lf, libdisplay_ui.a).
-    list(APPEND REQS esp_driver_usb_serial_jtag vfs esp_driver_i2c)
+    # The NM-CYD-C5's lap callouts: I2S PDM and the words.
+    list(APPEND REQS esp_driver_usb_serial_jtag vfs esp_driver_i2c esp_driver_i2s)
+    list(APPEND EMBED "../../voice/voice.bin")
     set(LDFRAGMENTS "${CMAKE_CURRENT_LIST_DIR}/display_extram.lf")
 endif()
 if(hostlink STREQUAL "local")

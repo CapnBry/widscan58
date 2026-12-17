@@ -59,6 +59,10 @@
  * console commands must still arrive promptly. */
 #define CONSOLE_TASK_PRIO 5
 
-#define BOARD_HAS_AUDIO 0 /* speaker amplifier on GPIO26, no DAC */
+/* Lap callouts: the speaker amplifier on GPIO26, fed I2S PDM (no DAC).
+ * Above the scanner (4), which is always runnable. */
+#define BOARD_HAS_AUDIO 1
+#define AUDIO_GPIO 26
+#define AUDIO_TASK_PRIO 5
 #define BOARD_HAS_RID 0
 #define BOARD_HAS_PASSTHRU 0

@@ -1,5 +1,6 @@
-/* Lap times said through the CYD's speaker (GPIO26, DAC channel 2, into
- * the board's amplifier). GPL-3.0-or-later. */
+/* Lap times said through the board's speaker amplifier: the CYD's DAC
+ * (GPIO26, channel 2), or I2S PDM on AUDIO_GPIO on chips without a DAC
+ * (NM-CYD-C5). GPL-3.0-or-later. */
 #pragma once
 #include <stdint.h>
 

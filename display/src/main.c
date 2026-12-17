@@ -111,8 +111,19 @@ void app_main(void) {
     host_init();
     ESP_LOGI(TAG, "up, heap %u (largest %u)", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-    /* Single-core C5: the last core (core 1 on the CYD). */
-    xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, 4, NULL, portNUM_PROCESSORS - 1);
-    /* Last: the local scanner's scan task rarely yields (firmware/src/main.c). */
+#if CONFIG_FREERTOS_NUMBER_OF_CORES == 1
+    /* Single core (the C5 boards): the UI runs on this task, whose 8 KB
+     * stack (CONFIG_ESP_MAIN_TASK_STACK_SIZE) would otherwise sit unused
+     * while a second one is taken from the scanner's internal heap. */
+    vTaskPrioritySet(NULL, 4);
+    /* The local scanner's scan task rarely yields (firmware/src/main.c):
+     * start it last, at the UI's priority. */
     hostlink_start();
+    ui_task(NULL); /* does not return */
+#else
+    /* The UI on the last core (core 1), the main task being on core 0. */
+    if (xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, 4, NULL, portNUM_PROCESSORS - 1) != pdPASS)
+        ESP_LOGE(TAG, "ui task: no memory");
+    hostlink_start();
+#endif
 }

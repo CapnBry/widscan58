@@ -33,6 +33,10 @@
  *                                receiver (rid_radio.c), flashing the
  *                                widscan58 through the display
  *                                (passthru.c)
+ *   AUDIO_GPIO                   (chips without a DAC) the callouts' PDM
+ *                                output, into the speaker amplifier
+ *   AUDIO_TASK_PRIO              (optional, default 3) the callouts' task
+ *                                priority
  * GPL-3.0-or-later. */
 #pragma once
 
@@ -50,6 +54,10 @@
 
 #ifndef CONSOLE_TASK_PRIO
 #define CONSOLE_TASK_PRIO 3
+#endif
+
+#ifndef AUDIO_TASK_PRIO
+#define AUDIO_TASK_PRIO 3
 #endif
 
 #ifndef TOUCH_CAL_AT_BOOT

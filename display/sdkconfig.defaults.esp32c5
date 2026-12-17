@@ -38,6 +38,13 @@ CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y
 # CONFIG_RMT_TX_ISR_HANDLER_IN_IRAM is not set
 # CONFIG_RMT_RX_ISR_HANDLER_IN_IRAM is not set
 
+# No SPI slave or parallel IO here: their ISR options (on by default) would
+# also put the GDMA control functions in IRAM (~1 KB, linked by the I2S lap
+# callouts).
+# CONFIG_SPI_SLAVE_ISR_IN_IRAM is not set
+# CONFIG_PARLIO_TX_ISR_HANDLER_IN_IRAM is not set
+# CONFIG_PARLIO_RX_ISR_HANDLER_IN_IRAM is not set
+
 # LVGL's drawing code in IRAM would crowd the scanner's hot IRAM.
 # CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM is not set
 

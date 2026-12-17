@@ -103,7 +103,11 @@ list (a missing source shows up as an undefined reference at link time).
   (`boot.c`): command lines go to `commands.c` through a stream buffer,
   RotorHazard bytes as they are, and the link task hands the scanner's
   queued frames and replies to `hostlink_rx()`/the parser (`STATUS?` `link`:
-  `local`). The scan and the UI share the core at priority 4. In monitor
+  `local`). The scan and the UI share the core at priority 4; the UI runs on the
+  main task (`app_main` never returns, its 8 KB stack already there), so
+  boot needs no second 8 KB block of internal heap: lowest free heap 16.0
+  KB instead of 7.8 (2026-12-17; IDF frees the main task's stack when
+  `app_main` returns, so the steady state is the same). In monitor
   mode the UI runs between hops (`sync`, from `main.c`; in the other
   modes the two take turns by the tick, which in lap timer mode keeps
   the longest gap between sweeps ~6.5 ms instead of the ~19 ms of a lap
@@ -153,7 +157,8 @@ list (a missing source shows up as an undefined reference at link time).
   through: 150+). The affine goes to NVS (the `touch` namespace, `cal`;
   `touch_xpt2046.h`); `touch_read` uses it when present. It is a
   complete widscan58 like the NiceMCU (`WS_HOSTLINK=local`, `nmcyd-sim` for
-  the simulator), with `BOARD_HAS_AUDIO`/`_RID`/`_PASSTHRU` 0.
+  the simulator), with the lap callouts (I2S PDM on GPIO26, see "Lap
+  callouts") and `BOARD_HAS_RID`/`_PASSTHRU` 0.
 - **ES3C35P** (`cyds3`, `board_cyds3.h`;
   https://www.lcdwiki.com/3.5inch_ESP32-S3_Display): ESP32-S3 N16R8 (16 MB
   flash, 8 MB octal PSRAM, off for now), native USB Serial/JTAG (the console
@@ -410,6 +415,25 @@ list (a missing source shows up as an undefined reference at link time).
   it, crackled the same. Untested: the analog side (the DAC's 8-bit steps
   at a low level, the amplifier), e.g. a steady tone from the DAC's cosine
   generator (no DMA).
+  **NM-CYD-C5** (no DAC): I2S0 in PDM DAC line mode (`AUDIO_GPIO` 26, no
+  clock pin), the hardware's PCM-to-PDM converter at 16 kHz, 16-bit
+  samples (8-bit clip − 128, × 256 × volume): the board's amplifier and
+  speaker filter the 1-bit stream well enough. Heard 2026-12-17 (a test
+  image): clear, very little hiss, no distortion at 100 %, 25 % quiet,
+  50 % (the default) fine, silent with the channel off between callouts;
+  a pop at the start and end of each phrase, not between words (that
+  image ramped from the low rail over 50 ms, with the converter's high-pass
+  filter on). Now: no ramps, the output starts and stops at mid-scale
+  (the ring filled with mid-scale before the disable), high-pass filter
+  off. Not yet heard. Internal
+  RAM is what the scanner needs: the audio state is one struct in `.bss`
+  (PSRAM; small statics would go to internal `.sbss`), the task's stack in
+  PSRAM, two 256-sample DMA buffers (32 ms; the task at priority 5, above
+  the scanner): 1.8 KB of internal heap (23.6 KB free with the scanner up,
+  25.4 without callouts). Static RAM: the I2S driver links GDMA's control
+  functions, which the SPI slave and parallel IO ISR options (on by
+  default, unused here) put in IRAM (~1 KB, past the RF dump bank);
+  `sdkconfig.defaults.esp32c5` turns those off: 864 B left below the bank.
 - **Display speed:** SPI2 on its IOMUX pins, DMA, two 320x40 LVGL buffers
   (320x20 while the RemoteID receiver is on: monitor full redraw 25.8 ms
   instead of 21.8, live updates unchanged).

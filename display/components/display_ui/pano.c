@@ -23,6 +23,9 @@
  *    shows that a strong signal was there for a while after it is gone,
  *    with no float maths (a code's row is a table look-up). Drawn over the
  *    trace with its own line span, diffed the same way.
+ *  - Without channel tags (2.4 GHz channels) the bottom row has five
+ *    frequency tags (MHz) instead, on a grey bar across the screen: the left and right edges, the centre and the
+ *    quarters.
  *  - The graph ends at the top of the highest value tag; the tags sit on
  *    the screen's background below it, square-cornered, with no extra
  *    draw margin, so the graph's updates never redraw them.
@@ -64,9 +67,10 @@
 #endif
 #define VALUE_PERIOD_MS 250
 #define EDGE_HZ 16000000 /* panorama margin beyond the outermost channels */
+#define N_FREQ 5
 
-static lv_obj_t *pano_obj, *wf_obj, *notice;
-static lv_obj_t *lab_name[MAX_CH], *lab_val[MAX_CH];
+static lv_obj_t *pano_obj, *wf_obj, *notice, *freq_bar;
+static lv_obj_t *lab_name[MAX_CH], *lab_val[MAX_CH], *lab_freq[N_FREQ];
 static bool val_wide;
 
 /* Column state: what is on the screen (or invalidated, about to be). */
@@ -272,6 +276,28 @@ static void layout(void) {
         lv_obj_set_style_bg_color(n, th_series(j), 0);
         lv_obj_set_style_bg_color(v, lv_color_mix(th_series(j), lv_color_black(), 150), 0);
         lv_label_set_text(v, "--");
+    }
+    /* No channel tags: frequencies along the bottom instead. */
+    if (nvis) lv_obj_add_flag(freq_bar, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_clear_flag(freq_bar, LV_OBJ_FLAG_HIDDEN);
+    for (int k = 0; k < N_FREQ; k++) {
+        lv_obj_t *l = lab_freq[k];
+        if (nvis) {
+            lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+            continue;
+        }
+        int x = k * W / (N_FREQ - 1); /* 0 and W: the edges */
+        int mhz = (int)((lo + (hi - lo) * x / W + 500000) / 1000000);
+        char s[16];
+        snprintf(s, sizeof(s), "%d", mhz);
+        lv_label_set_text(l, s);
+        int w = lv_txt_get_width(s, strlen(s), &TAG_FONT, 0, LV_TEXT_FLAG_NONE) + 6;
+        lv_obj_set_width(l, w);
+        int lx = k == 0 ? 0 : k == N_FREQ - 1 ? W - w : x - w / 2;
+        int vy = PANO_H - LABEL_H - 1;
+        lv_obj_set_pos(l, lx, vy);
+        lv_obj_clear_flag(l, LV_OBJ_FLAG_HIDDEN);
+        if (vy < top) top = vy;
     }
     value_t = 0;
     for (int x = 0; x < W; x++) col_pk[x] = 0, col_ay[x] = -1;
@@ -545,6 +571,14 @@ static void no_ext(lv_event_t *e) {
     *(lv_coord_t *)lv_event_get_param(e) = 0;
 }
 
+/* Square, and no extra draw margin (the label class adds font height / 4
+ * for overhanging glyphs), so the graph's rows above never redraw it. */
+static void bottom_tag(lv_obj_t *l) {
+    lv_obj_set_style_radius(l, 0, 0);
+    lv_obj_add_event_cb(l, no_ext, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
+    lv_obj_refresh_ext_draw_size(l);
+}
+
 static lv_obj_t *tag(lv_obj_t *parent) {
     lv_obj_t *l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, &TAG_FONT, 0);
@@ -572,6 +606,15 @@ void pano_create(lv_obj_t *scr) {
     }
     pano_obj = plain(scr, 0, PANO_H);
     wf_obj = plain(scr, PANO_H, WF_H);
+    /* Behind the frequency tags, the same grey (under them: created first). */
+    freq_bar = lv_obj_create(scr);
+    lv_obj_remove_style_all(freq_bar);
+    lv_obj_set_pos(freq_bar, 0, PANO_H - LABEL_H - 1);
+    lv_obj_set_size(freq_bar, W, LABEL_H - 1);
+    lv_obj_set_style_bg_color(freq_bar, TH_AXIS, 0);
+    lv_obj_set_style_bg_opa(freq_bar, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(freq_bar, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(freq_bar, LV_OBJ_FLAG_HIDDEN);
     /* dB scale: a few grid values at the left. */
     for (int db = -70; db <= -30; db += 20) {
         lv_obj_t *l = lv_label_create(scr);
@@ -582,12 +625,13 @@ void pano_create(lv_obj_t *scr) {
     }
     for (int j = 0; j < MAX_CH; j++) {
         lab_name[j] = tag(scr), lab_val[j] = tag(scr);
-        /* Value tags: square, and no extra draw margin (the label class adds
-         * font height / 4 for overhanging glyphs), so the graph's rows above
-         * never redraw them. */
-        lv_obj_set_style_radius(lab_val[j], 0, 0);
-        lv_obj_add_event_cb(lab_val[j], no_ext, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
-        lv_obj_refresh_ext_draw_size(lab_val[j]);
+        bottom_tag(lab_val[j]);
+    }
+    for (int k = 0; k < N_FREQ; k++) {
+        lab_freq[k] = tag(scr);
+        bottom_tag(lab_freq[k]);
+        lv_obj_set_style_bg_color(lab_freq[k], TH_AXIS, 0);
+        lv_obj_set_style_text_color(lab_freq[k], TH_INK2, 0);
     }
     notice = lv_label_create(scr);
     lv_obj_set_style_text_color(notice, TH_INK2, 0);

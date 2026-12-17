@@ -224,6 +224,9 @@ list (a missing source shows up as an undefined reference at link time).
   stays visible for a while after it ends (~6 dB/s at the default SPEC,
   ~24 dB/s at `SPEC 1`); no float maths. The graph ends at the top of the
   highest value tag; the tags (square) sit on the background below it.
+  With 2.4 GHz channels (no channel tags) that row has five frequency
+  tags instead (MHz, `2440`) on a grey bar the screen's width: the left
+  and right edges, the centre and the quarters.
   Settings are in NVS (`components/display_ui/settings.c`: blob `set`, a
   version byte (0) and `settings_t`; any other version or size is ignored,
   the defaults instead, so a change to `settings_t` bumps the version;

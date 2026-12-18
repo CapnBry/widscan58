@@ -49,10 +49,10 @@
  * first boot (and after the NVS is erased). */
 #define TOUCH_CAL_AT_BOOT 1
 
-/* Two 320x12 RGB565 buffers in internal DMA RAM; LVGL's objects and the
+/* Two 320x14 RGB565 buffers in internal DMA RAM; LVGL's objects and the
  * display's zero-initialized state go to PSRAM (see sdkconfig/display_extram). */
-#define LV_BUF_ROWS 12
-#define LV_BUF_ROWS_LOW 12
+#define LV_BUF_ROWS 14
+#define LV_BUF_ROWS_LOW 14
 
 #define CONSOLE_USB_JTAG 1
 /* Above the scanner (4) and the UI: the scan task is always runnable, and

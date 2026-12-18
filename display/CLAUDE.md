@@ -163,7 +163,10 @@ list (a missing source shows up as an undefined reference at link time).
   `touch_xpt2046.h`); `touch_read` uses it when present. It is a
   complete widscan58 like the NiceMCU (`WS_HOSTLINK=local`, `nmcyd-sim` for
   the simulator), with the lap callouts (I2S PDM on GPIO26, see "Lap
-  callouts") and `BOARD_HAS_RID`/`_PASSTHRU` 0.
+  callouts") and `BOARD_HAS_RID`/`_PASSTHRU` 0. LVGL's buffers are 14 rows:
+  from there power meter mode sends each changed card in 2 flushes instead
+  of 3; more rows only speed up full redraws (../docs/claude-log.md,
+  2026-12-18). 43.9 KB of internal heap free, lowest since boot 16.0 KB.
 - **ES3C35P** (`cyds3`, `board_cyds3.h`;
   https://www.lcdwiki.com/3.5inch_ESP32-S3_Display): ESP32-S3 N16R8 (16 MB
   flash, 8 MB octal PSRAM, off for now), native USB Serial/JTAG (the console

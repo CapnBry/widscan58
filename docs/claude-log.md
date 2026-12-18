@@ -193,3 +193,23 @@ dropped, landing nowhere else in the bank or the capture. No fault, no
 stall (5 cycles, as the heap). Captures unaffected: no fill/guard errors,
 same power and DC as probe-off controls, elapsed +1–3 µs (loop exit
 latency). So the bank holds only data of the task running the capture.
+
+**NM-CYD-C5 draw buffer size (2026-12-18).** Two buffers of N rows, resized
+at run time in one image; 1.25 KB of internal heap per row. The only step
+is at 14 rows, in power meter mode: 2 flushes per changed card instead of 3.
+Cost per screen update, scanner running:
+
+| rows | KB | monitor | lap timer | power, 8 cards | full redraw |
+|---|---|---|---|---|---|
+| 8 | 10 | 19.7 ms | 22.4 ms | 159 ms | 127 ms |
+| 12 (before) | 15 | 18.9 | 19.0 | 143 | 98 |
+| 14 (now) | 17.5 | 18.6 | 17.0 | 129 | 94 |
+| 20 | 25 | 18.1 | 17–22 | 130 | 84 |
+
+Lap timer runs vary by ±2 ms or more. Without the scan's share of the core
+(UI at priority 5) the 8 cards take ~67 ms at 12 rows, ~55 at 15. Simulator,
+up to 2×60 rows: no gain over 14 in power meter mode, under 1 ms in the
+others. One buffer is slower than two of half its size. At 14 rows: 43.9 KB
+free, lowest since boot 16.0 KB (12 rows: 46.5 / 18.5).
+`nmcyd-sim` hangs after "setting up mode 0" (stock build too), probably its
+float spectra at `SPEC 1`; measured with integer ones.

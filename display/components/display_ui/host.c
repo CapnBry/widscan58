@@ -387,17 +387,14 @@ static bool setup(int mode) {
     if (mode == MODE_MONITOR) {
         if (!leave_power()) return false;
         snprintf(line, sizeof(line), "GAIN MANUAL %u", g_set.gain);
-        /* 96 bins, still narrower than a panorama column. A spectrum every
-         * 2nd hop (the device's default, and the web UI's, is every 4th):
-         * twice the full-band updates at the same link load. On the C5
-         * boards (the scanner in this image) every hop: the UI's passes come
-         * between rotations (hostlink_local.c), each with the whole band. */
+        /* FFT 256, SPEC 1 96 is enough to drive the display with decent precision
+         * but use higher precision if the scanner is external */
 #if CONFIG_IDF_TARGET_ESP32C5
-        const char *list[] = {"MODE GROUP", line, "SPEC 1 96 40000000 MAX"};
+        const char *list[] = {"MODE GROUP", line, "FFT 512", "SPEC 1 96 40000000 MAX"};
 #else
-        const char *list[] = {"MODE GROUP", line, "SPEC 2 96 40000000 MAX"};
+        const char *list[] = {"MODE GROUP", line, "FFT 1024", "SPEC 1 128 40000000 MAX"};
 #endif
-        if (!cmds(list, 3)) return false;
+        if (!cmds(list, 4)) return false;
     } else {
         uint32_t usable;
         model_lock();
@@ -407,8 +404,8 @@ static bool setup(int mode) {
         char gain[24], win[32];
         snprintf(gain, sizeof(gain), "GAIN MANUAL %d", POWER_GAIN);
         snprintf(win, sizeof(win), "WIN %d %d", POWER_WIN_HZ, POWER_WIN_HZ);
-        const char *list[] = {"MODE SINGLE", gain, win, "METRICS FULL", line};
-        if (!cmds(list, 5)) return false;
+        const char *list[] = {"MODE SINGLE", gain, win, "FFT 1024", "METRICS FULL", line};
+        if (!cmds(list, 6)) return false;
     }
     /* The device keeps a stopped scan across protocol switches. */
     static const char *const post[] = {"SCAN START", "PROFILE?", "STATUS?"};

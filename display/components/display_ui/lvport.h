@@ -18,6 +18,9 @@ void lvport_tick(void);
 void lvport_input(void);
 /* A press is in progress (until LIFT_READS reads without a point). */
 bool lvport_touching(void);
+/* Turn the picture and the touch 180 degrees, and redraw (from the UI
+ * task, between refreshes). */
+void lvport_rotate(bool on);
 extern volatile uint32_t lvport_flush_us; /* time the CPU waited on DMA */
 /* In an LV_EVENT_GESTURE handler (sent to the active screen): the swipe's
  * direction. LVGL's lv_indev_get_gesture_dir() does not know our swipes. */

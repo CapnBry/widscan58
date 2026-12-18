@@ -39,6 +39,7 @@
 #include "hostlink.h"
 #include "lvgl.h"
 #include "lvport.h"
+#include "settings.h"
 #include "theme.h"
 #include "touch.h"
 
@@ -203,6 +204,7 @@ static bool enter_download(void) {
 }
 
 void passthru_run(void) {
+    settings_load(); /* the rotation */
     lvport_init();
     lv_obj_t *scr = lv_scr_act();
     lv_obj_set_style_bg_color(scr, TH_SURFACE, 0);

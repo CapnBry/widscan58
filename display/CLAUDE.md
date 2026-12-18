@@ -76,9 +76,9 @@ list (a missing source shows up as an undefined reference at link time).
   `_PASSTHRU`; without one, `audio.c`, `rid_radio.c` and
   `passthru.c` build as stubs, the Global screen has no RemoteID checkbox and
   `rid_on` loads as 0). `board.h` lists every define. The interfaces are
-  `lcd.h` (`lcd_init`, `lcd_draw`, `lcd_reopen`, `lcd_peek`; the backlight in
-  `backlight.c`, LEDC on `BL_GPIO`) and `touch.h` (`touch_read` in screen
-  coordinates). Components: the display is `components/display_ui` (its CMakeLists adds
+  `lcd.h` (`lcd_init`, `lcd_draw`, `lcd_rotate`, `lcd_reopen`, `lcd_peek`; the backlight in
+  `backlight.c`, LEDC on `BL_GPIO`) and `touch.h` (`touch_read` in the
+  board's landscape, before `lvport.c` turns it). Components: the display is `components/display_ui` (its CMakeLists adds
   each board's by `IDF_TARGET`; requirements are resolved before Kconfig is
   read, so they can't follow `CONFIG_` values), the scanner is
   `components/scanner`; Kconfig in `sdkconfig.defaults` (every
@@ -241,7 +241,7 @@ list (a missing source shows up as an undefined reference at link time).
   tags instead (MHz, `2440`) on a grey bar the screen's width: the left
   and right edges, the centre and the quarters.
   Settings are in NVS (`components/display_ui/settings.c`: blob `set`, a
-  version byte (0) and `settings_t`; any other version or size is ignored,
+  version byte (1) and `settings_t`; any other version or size is ignored,
   the defaults instead, so a change to `settings_t` bumps the version;
   thresholds `lapthr`,
   `components/display_ui/lap_ui.c`); the lap timer gain is the device's own (`GAIN MANUAL`,
@@ -277,8 +277,18 @@ list (a missing source shows up as an undefined reference at link time).
   copy; Revert and Defaults only change the copy (Defaults: no outputs, no
   LEDs). TX and RX are shown, not offered: they carry the display's link,
   and Defaults never sends `GPIO RESET`, which would move them. The
-  simulator answers `GPIO` as a C5. Below it, the RemoteID receiver
-  checkbox (`g_set.rid_on`).
+  simulator answers `GPIO` as a C5. Below it, the checkboxes: Rotate display
+  (`g_set.rotate`) and the RemoteID receiver (`g_set.rid_on`). Bottom right:
+  the widscan58's version (`ui_device_text`), "Searching for widscan58
+  (UART: ...)" until it answers, with "(setting up)" while a mode's setup
+  still runs after a swipe.
+- **Rotate display** (`lvport_rotate`): 180 degrees from the board's landscape,
+  at once and at boot, for passthru's screen too. The panel driver turns the
+  picture (`lcd_rotate`: MADCTL's MY and MX inverted; on the ST77922 the
+  other software turn) and `lvport.c` the touch points, so the touch drivers
+  and the stored touch calibration stay in the board's own landscape
+  (`touch_cal.c` turns its crosshairs' points back). Screenshots and injected
+  touch are in screen coordinates and look the same either way.
 - **RemoteID receiver** (`components/display_ui/`: `rid.c`, `rid_sched.c`, `rid_radio.c`,
   `ui_rid.c`; `g_set.rid_on`, `rid_ble_pct`, `rid_lock`): ASTM F3411 / EN 4709-002 broadcasts from the CYD's own
   ESP32, independent of the widscan58. Wi-Fi beacons and NAN action frames

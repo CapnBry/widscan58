@@ -24,6 +24,7 @@ typedef struct {
     uint8_t rid_ble_pct; /* its time on Bluetooth, 0-100 % in RID_BLE_PCT_STEP */
     uint8_t rid_lock;    /* RID_LOCK_* */
     uint8_t screen;      /* shown at boot: SCREEN_RID, SCREEN_GLOBAL or SCREEN_OF_MODE */
+    uint8_t rotate;      /* 1: the display turned 180 degrees */
 } settings_t;
 
 #define BACKLIGHT_MIN 5

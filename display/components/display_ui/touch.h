@@ -7,7 +7,7 @@ void touch_init(void);
 typedef enum {
     TOUCH_NONE, /* not pressed */
     TOUCH_BAD,  /* pressed, but the readings disagree (light pressure, a finger lifting) */
-    TOUCH_OK,   /* pressed, the point in screen coordinates (landscape) */
+    TOUCH_OK,   /* pressed, the point in the board's landscape (lvport.c turns it, lvport_rotate) */
 } touch_t;
 
 touch_t touch_read(int *x, int *y);

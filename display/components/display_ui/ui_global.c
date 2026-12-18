@@ -3,7 +3,8 @@
  * UI's GPIO dialog (web/src/views/gpioDialog.ts). The GPIO screen edits a
  * copy: OK sends the changed pins, then GPIO SAVE; Cancel and Back drop
  * it. The UART's TX and RX stay where they are: the display talks to the
- * widscan58 through them. The RemoteID receiver's switch is here too.
+ * widscan58 through them. The display's rotation and the RemoteID
+ * receiver's switch are here too.
  * GPL-3.0-or-later. */
 #include <stdio.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #include "board.h"
 #include "host.h"
 #include "lcd.h"
+#include "lvport.h"
 #include "model.h"
 #include "settings.h"
 #include "theme.h"
@@ -44,6 +46,12 @@ static void bl_step(lv_event_t *e) {
 
 static void gpio_open(lv_event_t *e);
 
+static void rotate_toggle(lv_event_t *e) {
+    g_set.rotate = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    lvport_rotate(g_set.rotate);
+    ui_schedule_save();
+}
+
 /* On: its screen joins the cycle and the radios start (rid_poll); off:
  * both go. */
 static void rid_toggle(lv_event_t *e) {
@@ -51,11 +59,21 @@ static void rid_toggle(lv_event_t *e) {
     ui_schedule_save();
 }
 
+static void checkbox(lv_obj_t *s, const char *text, int y, bool on, lv_event_cb_t cb) {
+    lv_obj_t *c = lv_checkbox_create(s);
+    lv_checkbox_set_text(c, text);
+    lv_obj_set_style_text_color(c, TH_INK2, 0);
+    lv_obj_set_pos(c, 10, y);
+    lv_obj_set_ext_click_area(c, 6);
+    if (on) lv_obj_add_state(c, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(c, cb, LV_EVENT_VALUE_CHANGED, NULL);
+}
+
 lv_obj_t *global_create(void) {
     lv_obj_t *s = scr_global = ui_screen();
     lv_obj_t *title = ui_label(s, &lv_font_montserrat_16, TH_INK, "Global settings");
     lv_obj_align(title, LV_ALIGN_TOP_RIGHT, -10, 12);
-    int y = 50;
+    int y = 42;
     lv_obj_t *l = ui_label(s, &lv_font_montserrat_14, TH_INK2, "Backlight");
     lv_obj_set_pos(l, 10, y);
     bl_val = ui_label(s, &lv_font_montserrat_14, TH_INK, "");
@@ -78,25 +96,17 @@ lv_obj_t *global_create(void) {
     lv_obj_set_size(plus, 40, 32);
     lv_obj_set_pos(minus, 10, y + 22);
     lv_obj_set_pos(plus, 270, y + 22);
-    y += 74;
+    y += 68;
     lv_obj_t *b = ui_button(s, "GPIO config", gpio_open, NULL);
     lv_obj_set_pos(b, 10, y);
     lv_obj_set_size(b, 300, 34);
-#if BOARD_HAS_RID
-    lv_obj_t *cb = lv_checkbox_create(s);
-    lv_checkbox_set_text(cb, "RemoteID receiver");
-    lv_obj_set_style_text_color(cb, TH_INK2, 0);
-    lv_obj_set_pos(cb, 10, y + 46);
-    lv_obj_set_ext_click_area(cb, 6);
-    if (g_set.rid_on) lv_obj_add_state(cb, LV_STATE_CHECKED);
-    lv_obj_add_event_cb(cb, rid_toggle, LV_EVENT_VALUE_CHANGED, NULL);
-#else
-    (void)rid_toggle;
-#endif
+    checkbox(s, "Rotate display", y + 44, g_set.rotate, rotate_toggle);
+    if (BOARD_HAS_RID) checkbox(s, "RemoteID receiver", y + 78, g_set.rid_on, rid_toggle);
     gl_device = ui_label(s, &lv_font_montserrat_10, TH_MUTED, "");
     lv_obj_set_width(gl_device, 300);
     lv_label_set_long_mode(gl_device, LV_LABEL_LONG_DOT);
-    lv_obj_align(gl_device, LV_ALIGN_BOTTOM_LEFT, 10, -6);
+    lv_obj_set_style_text_align(gl_device, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_align(gl_device, LV_ALIGN_BOTTOM_RIGHT, -10, -6);
     return s;
 }
 

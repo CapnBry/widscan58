@@ -128,6 +128,11 @@ void lcd_init(uint32_t pclk_hz, size_t max_px, lcd_done_cb_t done, void *arg) {
              LCD_W, LCD_H, MADCTL_LANDSCAPE, LCD_PANEL_INVERT);
 }
 
+void lcd_rotate(bool on) {
+    uint8_t madctl = MADCTL_LANDSCAPE ^ (on ? 0xC0 : 0); /* MY and MX the other way */
+    cmd(0x36, &madctl, 1);                               /* waits for the previous pixels */
+}
+
 void lcd_draw(int x1, int y1, int x2, int y2, const void *px) {
     uint8_t ca[4] = {x1 >> 8, x1 & 0xFF, x2 >> 8, x2 & 0xFF};
     uint8_t ra[4] = {y1 >> 8, y1 & 0xFF, y2 >> 8, y2 & 0xFF};

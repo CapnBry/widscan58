@@ -11,7 +11,7 @@
 
 /* The blob is a version byte, then settings_t. Any other version or size
  * is ignored: the defaults. */
-#define VERSION 0
+#define VERSION 1
 settings_t g_set;
 
 static void defaults(void) {
@@ -52,6 +52,7 @@ void settings_load(void) {
         if (g_set.lap_min_s > 99) g_set.lap_min_s = 99;
         if (g_set.lap_run < 2 || g_set.lap_run > LAP_RUN_MAX) g_set.lap_run = 3;
         if (g_set.mode >= MODE_COUNT) g_set.mode = MODE_MONITOR;
+        g_set.rotate = g_set.rotate != 0;
         if (g_set.screen != SCREEN_RID && g_set.screen != SCREEN_GLOBAL) g_set.screen = SCREEN_OF_MODE;
         if (g_set.nch > MAX_CH) g_set.nch = MAX_CH;
         for (int j = 0; j < MAX_CH; j++) g_set.ch[j][3] = 0;

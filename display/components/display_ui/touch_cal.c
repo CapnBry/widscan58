@@ -21,6 +21,7 @@ static const char *TAG = "touchcal";
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lcd.h"
+#include "settings.h"
 #include "lvgl.h"
 #include "theme.h"
 #include "touch_xpt2046.h"
@@ -170,13 +171,20 @@ static bool calibrate(void) {
     }
 
     /* Least squares: screen = c0*raw_x + c1*raw_y + c2 (and c3..c5 for y). */
+    /* touch_read's points are in the board's own landscape: with the
+     * display turned, the crosshairs were at the opposite points of it. */
+    int sx[N], sy[N];
+    for (int i = 0; i < N; i++) {
+        sx[i] = g_set.rotate ? LCD_W - 1 - tx[i] : tx[i];
+        sy[i] = g_set.rotate ? LCD_H - 1 - ty[i] : ty[i];
+    }
     double ata[3][3] = {{0}}, atb[3] = {0}, atc[3] = {0};
     for (int i = 0; i < N; i++) {
         double r[3] = {rx[i], ry[i], 1};
         for (int a = 0; a < 3; a++) {
             for (int b = 0; b < 3; b++) ata[a][b] += r[a] * r[b];
-            atb[a] += r[a] * tx[i];
-            atc[a] += r[a] * ty[i];
+            atb[a] += r[a] * sx[i];
+            atc[a] += r[a] * sy[i];
         }
     }
     double cx[3], cy[3], ata2[3][3];
@@ -187,8 +195,8 @@ static bool calibrate(void) {
     }
     /* Four points, three unknowns per axis: a mistaken tap shows. */
     for (int i = 0; i < N; i++) {
-        double ex = cx[0] * rx[i] + cx[1] * ry[i] + cx[2] - tx[i];
-        double ey = cy[0] * rx[i] + cy[1] * ry[i] + cy[2] - ty[i];
+        double ex = cx[0] * rx[i] + cx[1] * ry[i] + cx[2] - sx[i];
+        double ey = cy[0] * rx[i] + cy[1] * ry[i] + cy[2] - sy[i];
         if (ex * ex + ey * ey > MAX_ERR_PX * MAX_ERR_PX) {
             ESP_LOGE(TAG, "point %d is %.0f,%.0f px off the fit: a bad tap", i + 1, ex, ey);
             return false;

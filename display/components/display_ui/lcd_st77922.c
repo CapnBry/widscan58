@@ -184,21 +184,24 @@ void lcd_init(uint32_t pclk_hz, size_t max_px, lcd_done_cb_t done, void *arg) {
     ESP_LOGI(TAG, "ST77922 at %u kHz", (unsigned)(pclk_hz / 1000));
 }
 
+static bool turn_270 = LCD_ROTATION == 270;
+
+void lcd_rotate(bool on) { turn_270 = (LCD_ROTATION == 270) != on; }
+
 /* Landscape (x, y) to the native (column, row):
  *   90:  the panel's top on the left:  column = NATIVE_W-1-y, row = x
  *   270: the panel's top on the right: column = y, row = NATIVE_H-1-x
  * The window goes out row by row, each row its columns left to right. */
 static void IRAM_ATTR transpose(uint16_t *out, const uint16_t *in, int w, int h) {
     for (int j = 0; j < h; j++) {
-#if LCD_ROTATION == 90
-        uint16_t *o = out + (h - 1 - j); /* column offset y2 - y */
         const uint16_t *i = in + j * w;
-        for (int k = 0; k < w; k++, o += h) *o = i[k];
-#else
-        uint16_t *o = out + j + (size_t)(w - 1) * h; /* row offset x2 - x */
-        const uint16_t *i = in + j * w;
-        for (int k = 0; k < w; k++, o -= h) *o = i[k];
-#endif
+        if (turn_270) {
+            uint16_t *o = out + j + (size_t)(w - 1) * h; /* row offset x2 - x */
+            for (int k = 0; k < w; k++, o -= h) *o = i[k];
+        } else {
+            uint16_t *o = out + (h - 1 - j); /* column offset y2 - y */
+            for (int k = 0; k < w; k++, o += h) *o = i[k];
+        }
     }
 }
 
@@ -210,11 +213,8 @@ void lcd_draw(int x1, int y1, int x2, int y2, const void *px) {
      * by the previous draw's commands. */
     transpose(out, px, w, h);
     if (done_cb) done_cb(done_arg);
-#if LCD_ROTATION == 90
     int c1 = NATIVE_W - 1 - y2, c2 = NATIVE_W - 1 - y1, r1 = x1, r2 = x2;
-#else
-    int c1 = y1, c2 = y2, r1 = NATIVE_H - 1 - x2, r2 = NATIVE_H - 1 - x1;
-#endif
+    if (turn_270) c1 = y1, c2 = y2, r1 = NATIVE_H - 1 - x2, r2 = NATIVE_H - 1 - x1;
     uint8_t ca[4] = {c1 >> 8, c1 & 0xFF, c2 >> 8, c2 & 0xFF};
     uint8_t ra[4] = {r1 >> 8, r1 & 0xFF, r2 >> 8, r2 & 0xFF};
     cmd(0x2A, ca, 4); /* waits for the previous pixels */

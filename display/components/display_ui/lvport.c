@@ -24,6 +24,7 @@
 #include "lcd.h"
 #include "lvgl.h"
 #include "debug.h"
+#include "settings.h"
 #include "touch.h"
 
 static lv_disp_draw_buf_t draw_buf;
@@ -32,6 +33,7 @@ static int buf_rows;
 static lv_disp_drv_t disp_drv;
 static lv_indev_drv_t indev_drv;
 static lv_indev_t *indev;
+static bool rotated;
 static int64_t last_tick_us;
 volatile uint32_t lvport_flush_us;
 
@@ -105,6 +107,7 @@ static void touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data) {
     }
     touch_t r = touch_read(&x, &y);
     if (r == TOUCH_OK) {
+        if (rotated) x = LCD_W - 1 - x, y = LCD_H - 1 - y;
         data->point.x = x;
         data->point.y = y;
         swipe_point(x, y);
@@ -136,6 +139,8 @@ static lv_color_t *bufs_alloc(int rows) {
 
 void lvport_init(void) {
     lcd_init(LCD_PCLK_HZ, LCD_W * LV_BUF_ROWS, flush_done, NULL);
+    rotated = g_set.rotate;
+    lcd_rotate(rotated);
     touch_init();
     lv_init();
     size_t n = LCD_W * LV_BUF_ROWS;
@@ -161,6 +166,12 @@ void lvport_init(void) {
     indev_drv.gesture_min_velocity = 255;
     indev = lv_indev_drv_register(&indev_drv);
     last_tick_us = esp_timer_get_time();
+}
+
+void lvport_rotate(bool on) {
+    rotated = on;
+    lcd_rotate(on);
+    lv_obj_invalidate(lv_scr_act());
 }
 
 int lvport_rows(void) { return buf_rows; }

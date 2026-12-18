@@ -252,15 +252,26 @@ static void rh_command(const uint8_t *p, int n) {
     }
 }
 
-/* Level of the strongest VTX at f (kHz), dBFS/bin; -200 for none. A VTX's
- * analog video: a hump about +-8 MHz wide, flickering. */
-static float vtx_at(uint32_t khz, float t, float flicker) {
-    float best = -200;
+/* The VTXs' levels now, 0.01 dBFS/bin, NO_VTX while off. Once per hop: the
+ * ESP32-C5 has no FPU, so the bins are integer. */
+#define NO_VTX (-20000)
+static int vtx_cdb[NVTX];
+
+static void vtx_update(float t) {
     for (unsigned v = 0; v < NVTX; v++) {
-        float df = ((float)khz - VTX[v].mhz * 1000.0f) / 8000.0f;
-        float on = v == 1 ? (fmodf(t, 12) < 8 ? 1 : 0) : 1; /* the second one comes and goes */
-        if (!on) continue;
-        float l = VTX[v].level + 3 * sinf(t * 0.3f + v) - 12 * df * df + flicker;
+        bool on = v != 1 || fmodf(t, 12) < 8; /* the second one comes and goes */
+        vtx_cdb[v] = on ? (int)((VTX[v].level + 3 * sinf(t * 0.3f + v)) * 100) : NO_VTX;
+    }
+}
+
+/* Level of the strongest VTX at f (kHz), 0.01 dBFS/bin; NO_VTX for none. A
+ * VTX's analog video: a hump about +-8 MHz wide (-12 dB there). */
+static int vtx_at(uint32_t khz) {
+    int best = NO_VTX;
+    for (unsigned v = 0; v < NVTX; v++) {
+        int df = (int)khz - VTX[v].mhz * 1000;
+        if (vtx_cdb[v] == NO_VTX || abs(df) > 30000) continue;
+        int l = vtx_cdb[v] - df * df / (8000 * 8000 / 1200);
         if (l > best) best = l;
     }
     return best;
@@ -292,6 +303,7 @@ static void sim_task(void *arg) {
         /* gain changes the levels; power meter mode (gain 0, one LO per channel)
          * reads about a 25 mW VTX behind 30 dB on R1 */
         float goff = S.single ? 0 : (S.gain - 45) * 0.9f;
+        vtx_update(t);
         int li = hop % S.nlo;
         uint32_t lo = S.lo[li];
         /* Metrics for this hop's channels. */
@@ -309,9 +321,9 @@ static void sim_task(void *arg) {
             int id = S.lo_ch[li][k];
             frame_channel_t *c = (frame_channel_t *)(buf + sizeof(*m) + k * sizeof(frame_channel_t));
             memset(c, 0, sizeof(*c));
-            float v = vtx_at(S.khz[id], t, 0);
+            int v = vtx_at(S.khz[id]);
             float noise = -80 + goff + frand();
-            float p = v > -150 ? fmaxf(noise, v + 9 + goff + frand()) : noise;
+            float p = v != NO_VTX ? fmaxf(noise, v / 100.0f + 9 + goff + frand()) : noise;
             if (S.ema[id] == 0) S.ema[id] = p;
             S.ema[id] += 0.05f * (p - S.ema[id]);
             c->id = id;
@@ -337,18 +349,21 @@ static void sim_task(void *arg) {
             s->detector = 1;
             s->reserved = 0;
             uint8_t *codes = buf + sizeof(*s);
-            float flicker = 1.5f * (frand() - 0.5f);
+            /* 0.01 dB */
+            int gcdb = (int)(goff * 100), flicker = (int)(150 * (frand() - 0.5f));
             for (int j = 0; j < n; j++) {
                 uint32_t f = lo + (s->start_off_hz + j * (int32_t)s->bin_hz) / 1000;
-                /* max of ~6 FFT bins of noise: a few dB over the mean */
-                float noise = -82 + goff + 4 + 3 * frand() + (frand() < 0.03f ? 3 * frand() : 0);
-                float edge = fabsf((float)(int32_t)(f - lo)) / 20000.0f; /* filter roll-off at the segment edges */
-                noise -= edge > 0.85f ? (edge - 0.85f) * 40 : 0;
-                float v = vtx_at(f, t, flicker);
-                if (v > -150) v += goff + 2 * frand();
-                float db = fmaxf(noise, v);
-                if (f == lo) db = fmaxf(db, -70 + goff); /* LO leakage */
-                int code = (int)lroundf((db + 127.5f) * 2);
+                uint32_t r = esp_random(); /* four random bytes */
+                /* max of ~6 FFT bins of noise: a few dB over the mean, 3 % of them more */
+                int cdb = -7800 + gcdb + (int)(300 * (r & 0xFF) >> 8);
+                if ((r >> 8 & 0xFF) < 8) cdb += 300 * (r >> 16 & 0xFF) >> 8;
+                int off = abs((int)(f - lo)); /* filter roll-off at the segment edges: 2 dB per MHz */
+                if (off > 17000) cdb -= (off - 17000) / 5;
+                int v = vtx_at(f);
+                if (v != NO_VTX) v += flicker + gcdb + (int)(200 * (r >> 24) >> 8);
+                if (v > cdb) cdb = v;
+                if (f == lo && cdb < -7000 + gcdb) cdb = -7000 + gcdb; /* LO leakage */
+                int code = (cdb + 12750 + 25) / 50;
                 codes[j] = code < 1 ? 1 : code > 255 ? 255 : code;
             }
             emit(FRAME_SPECTRUM, buf, sizeof(*s) + n);

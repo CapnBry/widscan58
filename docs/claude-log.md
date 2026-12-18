@@ -211,5 +211,3 @@ Lap timer runs vary by ±2 ms or more. Without the scan's share of the core
 up to 2×60 rows: no gain over 14 in power meter mode, under 1 ms in the
 others. One buffer is slower than two of half its size. At 14 rows: 43.9 KB
 free, lowest since boot 16.0 KB (12 rows: 46.5 / 18.5).
-`nmcyd-sim` hangs after "setting up mode 0" (stock build too), probably its
-float spectra at `SPEC 1`; measured with integer ones.

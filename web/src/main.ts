@@ -445,9 +445,11 @@ const flashDialog = new FlashDialog({
   device() {
     return app.device?.transport instanceof WebSerialTransport ? parseInfo(store.info) : null;
   },
-  finished(ok) {
+  finished(ok, display) {
+    // A display's USB port is only its console: leave it alone when it comes back.
+    if (ok && display) userDisconnected = true;
     flashing = false;
-    if (!ok) return;
+    if (!ok || display) return;
     // The board re-enumerates after its reset; autoConnect also runs on that event.
     userDisconnected = false;
     setTimeout(() => void autoConnect(), 1500);

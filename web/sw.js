@@ -121,15 +121,22 @@ self.addEventListener("fetch", (e) => {
 });
 
 /** What the flash dialog shows: whether the firmware is kept offline (wanted,
- *  saved and its version) and whether the firmware files are on this device
- *  at all (saved, or kept from flashing). */
+ *  saved and its version) and which builds' files (folders of firmware/) are
+ *  on this device at all (saved, or kept from flashing: only the build that
+ *  was flashed). */
 async function status() {
   const wanted = await offlineWanted();
   const has = async (cacheName, f) => !!(await caches.match(f, { ignoreVary: true, cacheName }));
   let saved = true;
   for (const f of FLASH_FILES) saved &&= await has(OFFLINE, f);
-  let firmware = true;
-  for (const f of FLASH_FILES.filter((f) => f.startsWith("firmware/"))) firmware &&= (await has(OFFLINE, f)) || (await has(RUNTIME, f));
+  const missing = new Set();
+  const builds = new Set();
+  for (const f of FLASH_FILES.filter((f) => f.startsWith("firmware/"))) {
+    const build = f.split("/").length > 2 ? f.split("/")[1] : ""; // "": the manifest, for all
+    if (build) builds.add(build);
+    if (!(await has(OFFLINE, f)) && !(await has(RUNTIME, f))) missing.add(build);
+  }
+  const firmware = missing.has("") ? [] : [...builds].filter((b) => !missing.has(b));
   let version = null;
   if (saved) {
     const m = await caches.match("firmware/manifest.json", { cacheName: OFFLINE });

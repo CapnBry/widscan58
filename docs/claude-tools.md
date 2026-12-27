@@ -23,7 +23,8 @@ can open the port afterwards. Only one program can hold the port at a time.
 - **`flash.sh`**: build and flash with esptool (experimental). `--manual`
   after BOOT + EN; `RX_ENV=esp32c5` for the C5. See
   [claude-flashing.md](claude-flashing.md).
-- **`pages_firmware.py`**: stages the built firmware into
+- **`pages_firmware.py`**: stages the built firmware (the scanner's and the
+  displays', by env) into
   `web/public/firmware` for the in-page flasher (used by CI).
 - **`check_phy_abi.sh`**: compares the private PHY functions we call between
   two ESP-IDF versions ([claude-firmware.md](claude-firmware.md)).

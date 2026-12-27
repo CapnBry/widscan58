@@ -47,6 +47,9 @@ env:
   # PlatformIO envs to publish. The S3 is held back until its USB flashing is
   # reliable; to add it, list it here and enable it in flasher.ts.
   FW_ENVS: esp32c5 # esp32s3
+  # Envs of display/ to publish, each a "Displays" preset in the flash dialog
+  # (web/src/model/flashPresets.ts, tools/pages_firmware.py).
+  DISPLAY_ENVS: nmcyd
 
 jobs:
   # What to build and what to reuse. Outputs: build, the matrix of sites to
@@ -153,9 +156,17 @@ jobs:
         run: |
           pip install platformio
           for env in $FW_ENVS; do pio run -d firmware -e "$env"; done
+          # Older release tags don't have every display.
+          displays=""
+          for env in $DISPLAY_ENVS; do
+            grep -qxF "[env:$env]" display/platformio.ini || continue
+            pio run -d display -e "$env"
+            displays="$displays $env"
+          done
+          echo "BUILT_DISPLAYS=$displays" >> "$GITHUB_ENV"
 
       - name: Stage firmware for the flasher
-        run: tools/pages_firmware.py --version "${{ steps.version.outputs.version }}" web/public/firmware $FW_ENVS
+        run: tools/pages_firmware.py --version "${{ steps.version.outputs.version }}" web/public/firmware $FW_ENVS $BUILT_DISPLAYS
 
       - uses: actions/setup-node@v7
         with:

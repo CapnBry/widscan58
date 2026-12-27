@@ -24,8 +24,9 @@ export interface OfflineStatus {
   saved: boolean;
   /** The saved firmware's version. */
   version: string | null;
-  /** The firmware files are on this device (saved, or kept from flashing). */
-  firmware: boolean;
+  /** The builds (folders of firmware/: esp32c5, nmcyd) whose files are on this
+   *  device (saved, or kept from flashing). */
+  firmware: string[];
 }
 
 /** Asks the service worker; null when there is none (dev server, first visit). */

@@ -1,7 +1,7 @@
 // "Flash device" dialog: a short walkthrough, the config preset and the flash
 // progress. GPL-3.0-or-later.
 import { el } from "../util/canvas";
-import { OfflineError, applyPreset, flashFirmware, flashedBoardPorts, loadManifest, type FlashEvents, type Manifest } from "../serial/flasher";
+import { OfflineError, SCANNER_ENV, applyPreset, flashFirmware, flashedBoardPorts, loadManifest, type FlashEvents, type Manifest } from "../serial/flasher";
 import { FLASH_PRESETS, presetWarning, type FlashPreset } from "../model/flashPresets";
 import { isInstalledApp, offlineStatus, setOfflineFirmware, type OfflineStatus } from "../util/pwa";
 import type { Port } from "../serial/device";
@@ -10,8 +10,10 @@ import type { DeviceInfo } from "../model/store";
 export interface FlashHost {
   /** The port to flash: the connected board (closed first) or one the user picks. */
   takePort(): Promise<Port>;
-  /** Called when flashing and the config preset end; ok means the board has the new firmware. */
-  finished(ok: boolean): void;
+  /** Called when flashing and the config preset end; ok means the board has
+   *  the new firmware, display that it is a display's, which this page can't
+   *  connect to. */
+  finished(ok: boolean, display: boolean): void;
   /** The connected board's INFO, or null when no board is connected over Web Serial. */
   device(): DeviceInfo | null;
 }
@@ -40,7 +42,7 @@ export class FlashDialog {
   private presetWarning = el("div", { class: "flash-warning", hidden: "" });
   private manifest: Promise<Manifest> | null = null;
   private busy = false;
-  /** Offline, and the firmware is not on this device. */
+  /** Offline, and the selected preset's firmware is not on this device. */
   private noFirmware = false;
 
   constructor(private host: FlashHost) {
@@ -88,7 +90,10 @@ export class FlashDialog {
       }
       group.append(el("option", { value: String(i) }, p.name));
     });
-    this.presetSelect.onchange = () => this.showPresetWarning();
+    this.presetSelect.onchange = () => {
+      this.showPresetWarning();
+      void this.refreshOffline();
+    };
     this.flashBtn.onclick = () => void this.flash();
     this.closeBtn.onclick = () => this.el.close();
     this.offlineBox.onchange = () => void this.toggleOffline();
@@ -155,7 +160,7 @@ export class FlashDialog {
     this.offlineRow.hidden = !st || !isInstalledApp();
     if (st) this.showOffline(st);
     const was = this.noFirmware;
-    this.noFirmware = !navigator.onLine && !!st && !st.firmware;
+    this.noFirmware = !navigator.onLine && !!st && !st.firmware.includes(this.preset().display ?? SCANNER_ENV);
     if (this.noFirmware) {
       this.setStatus(this.offlineText(), "err");
       this.flashBtn.disabled = true;
@@ -170,7 +175,7 @@ export class FlashDialog {
     setText(
       this.offlineHint,
       !st.wanted
-        ? "Downloads the firmware (about 1 MB) now and with every app update, so you can flash without internet."
+        ? "Downloads the firmware (about 3 MB) now and with every app update, so you can flash without internet."
         : st.saved
           ? `Saved on this device (${st.version ?? "unknown version"}); every app update brings the new firmware.`
           : "Not downloaded yet; it is tried again with the next app update.",
@@ -256,11 +261,13 @@ export class FlashDialog {
       const manifest = await fresh;
       this.showManifest(manifest);
       const boardPorts = await flashedBoardPorts(port);
-      await flashFirmware(port, manifest, events, { eraseFlash: preset.eraseFlash });
+      await flashFirmware(port, manifest, events, { eraseFlash: preset.eraseFlash, display: preset.display });
       ok = true;
       if (preset.commands.length) {
         await applyPreset(boardPorts, preset.commands, events);
         this.setStatus(`Done: ${manifest.version} is installed with the ${preset.name} preset.`, "ok");
+      } else if (preset.display) {
+        this.setStatus(`Done: ${manifest.version} is installed on the ${preset.name}. Unplug it and plug it in again to start the screen.`, "ok");
       } else {
         this.setStatus(`Done: ${manifest.version} is installed and the board is restarting.`, "ok");
       }
@@ -284,7 +291,7 @@ export class FlashDialog {
     } finally {
       this.busy = false;
       this.flashBtn.disabled = this.closeBtn.disabled = this.presetSelect.disabled = false;
-      this.host.finished(ok);
+      this.host.finished(ok, !!preset.display);
     }
   }
 }

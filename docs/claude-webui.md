@@ -179,9 +179,17 @@ through an attenuator, in dBm and mW per channel.
 `tools/pages_firmware.py`, never committed).
 
 - **Config preset** dropdown (`model/flashPresets.ts`, one list grouped by
-  `group`; keep the "Hardware" group sorted by name in the source), always
+  `group`; keep the "Hardware" and "Displays" groups sorted by name in the
+  source), always
   starting at None: `eraseFlash` runs esptool's erase_flash before writing,
   and `commands` go to the board after it.
+- **Displays** presets (`display`, an env of `display/`) write that board's
+  firmware from the manifest's `displays` instead of the scanner's: both are
+  ESP32-C5, so the chip can't tell them apart. Nothing is erased and no
+  commands are sent (its USB port is only the display's console), and the page
+  does not auto-reconnect to it until it is reloaded. To add a board: `DISPLAY_ENVS` in
+  `pages.yml`, `CHIP_FAMILY` and `DISPLAYS` in `tools/pages_firmware.py`, and
+  the preset.
 - A preset's commands must save what they set (`GPIO SAVE`, `CONFIG SAVE`).
   They run in lap timer mode, the mode the board boots in, so only
   `rh_allowed` commands work.
@@ -208,8 +216,9 @@ through an attenuator, in dBm and mW per channel.
   rest (`FLASH_FILES`: the firmware and the flasher's code, esptool-js and its
   chip stubs) and a cache name from a hash of all of them, so a firmware-only
   deploy updates the app too.
-- `FLASH_FILES` (~1 MB) are fetched when flashing and kept for offline use
-  until the next deploy. In the installed app (`isInstalledApp()`:
+- `FLASH_FILES` (~3 MB, two thirds of it the display's) are fetched when
+  flashing, only the build being flashed, and kept for offline use until the
+  next deploy; the worker's status lists the builds that are complete. In the installed app (`isInstalledApp()`:
   display-mode standalone etc.), the flash dialog has "Make firmware available
   offline": it downloads them now and with every update (cache `…-fw`; the
   setting is the `widscan58-prefs` cache, `widscan58dev-prefs` on the dev site, which the worker can read). Offline

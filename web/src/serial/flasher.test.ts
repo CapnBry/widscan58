@@ -1,6 +1,6 @@
 // GPL-3.0-or-later.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyPreset, type FlashEvents } from "./flasher";
+import { applyPreset, findBuild, flashFirmware, type FlashEvents, type Manifest } from "./flasher";
 import type { Port } from "./device";
 
 /** A board on a port: answers command lines through `reply`. */
@@ -34,6 +34,26 @@ function fakePort(reply: (line: string) => string | null, openFails = false): Po
 
 const INFO = "INFO widscan58|esp32c5|1|abc|2026-11-06T00:00:00Z|phy";
 const events = (log: string[]): FlashEvents => ({ stage: (t) => log.push(t), progress: () => {}, log: () => {} });
+
+describe("findBuild", () => {
+  const scanner = { chipFamily: "ESP32-C5", parts: [] };
+  const display = { env: "nmcyd", chipFamily: "ESP32-C5", parts: [] };
+  const m: Manifest = { name: "Widscan58", version: "1", builds: [scanner], displays: [display] };
+
+  it("takes the display's build only when asked for", () => {
+    expect(findBuild(m, "ESP32-C5")).toBe(scanner);
+    expect(findBuild(m, "ESP32-C5", "nmcyd")).toBe(display);
+    expect(findBuild(m, "ESP32-C5", "other")).toBeUndefined();
+    expect(findBuild(m, "ESP32", "nmcyd")).toBeUndefined();
+  });
+
+  it("never falls back to the scanner, and leaves the board alone", async () => {
+    const port = fakePort(() => null);
+    const old: Manifest = { ...m, displays: undefined };
+    await expect(flashFirmware(port, old, events([]), { display: "nmcyd" })).rejects.toThrow(/no firmware for this display/);
+    expect(port.readable).toBeNull();
+  });
+});
 
 describe("applyPreset", () => {
   beforeEach(() => void vi.stubGlobal("window", globalThis));

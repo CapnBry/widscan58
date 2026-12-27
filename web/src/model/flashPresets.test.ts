@@ -9,15 +9,26 @@ describe("FLASH_PRESETS", () => {
     expect(presetWarning(p)).toBeNull();
   });
 
-  it("keeps groups together and Hardware sorted by name", () => {
+  it("keeps groups together and Hardware and Displays sorted by name", () => {
     const groups = FLASH_PRESETS.map((p) => p.group).filter((g, i, a) => g !== a[i - 1]);
-    expect(groups).toEqual(["Basic", "Hardware"]);
-    const hw = FLASH_PRESETS.filter((p) => p.group === "Hardware").map((p) => p.name);
-    expect(hw).toEqual([...hw].sort());
+    expect(groups).toEqual(["Basic", "Hardware", "Displays"]);
+    for (const g of ["Hardware", "Displays"]) {
+      const names = FLASH_PRESETS.filter((p) => p.group === g).map((p) => p.name);
+      expect(names).toEqual([...names].sort());
+    }
   });
 
   it("erases only for Erase flash", () => {
     expect(FLASH_PRESETS.filter((p) => p.eraseFlash).map((p) => p.name)).toEqual(["Erase flash"]);
+  });
+
+  it("installs a display's firmware for Displays only, and sends it nothing", () => {
+    for (const p of FLASH_PRESETS) {
+      expect(!!p.display).toBe(p.group === "Displays");
+      if (!p.display) continue;
+      expect(p.commands).toEqual([]);
+      expect(presetWarning(p)).toContain(p.name);
+    }
   });
 
   it("clears both configurations first and saves what it sets", () => {

@@ -71,5 +71,6 @@ other tools.
 
 The web UI flashes the firmware it was deployed with; see "Flash device" in
 [claude-webui.md](claude-webui.md). CI stages the binaries with
-`tools/pages_firmware.py`; only `esp32c5` is published (`FW_ENVS` in
-`.github/workflows/`).
+`tools/pages_firmware.py`; the scanner for `esp32c5` (`FW_ENVS` in
+`.github/workflows/`) and the NM-CYD-C5 display, `nmcyd` (`DISPLAY_ENVS`),
+are published.

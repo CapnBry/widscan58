@@ -183,13 +183,15 @@ through an attenuator, in dBm and mW per channel.
   source), always
   starting at None: `eraseFlash` runs esptool's erase_flash before writing,
   and `commands` go to the board after it.
-- **Displays** presets (`display`, an env of `display/`) write that board's
-  firmware from the manifest's `displays` instead of the scanner's: both are
-  ESP32-C5, so the chip can't tell them apart. Nothing is erased and no
-  commands are sent (its USB port is only the display's console), and the page
-  does not auto-reconnect to it until it is reloaded. To add a board: `DISPLAY_ENVS` in
-  `pages.yml`, `CHIP_FAMILY` and `DISPLAYS` in `tools/pages_firmware.py`, and
-  the preset.
+- **Displays** presets (`display`, a board in `display/boards/`) write the
+  displays' firmware from the manifest's `displays` instead of the scanner's:
+  both are ESP32-C5s, so only the user can tell them apart. Every board has
+  the same firmware files plus its own `board.bin`, the pins and drivers, in
+  the same write. Nothing is erased (the NVS, so the display's settings and
+  touch calibration, stays), no commands are sent (its USB port is only the
+  display's console), and the page does not auto-reconnect to it until it is
+  reloaded. To add a board: `display/boards/<name>.json` and the preset (a
+  unit test checks that every board has one).
 - A preset's commands must save what they set (`GPIO SAVE`, `CONFIG SAVE`).
   They run in lap timer mode, the mode the board boots in, so only
   `rh_allowed` commands work.

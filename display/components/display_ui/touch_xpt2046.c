@@ -53,7 +53,7 @@ static spi_device_handle_t dev;
 static bool have_cal;
 static float cal[6];
 
-void touch_init(void) {
+static void init(void) {
 #if !TOUCH_BUS_SHARED
     spi_bus_config_t bus = {
         .sclk_io_num = PIN_CLK,
@@ -121,7 +121,7 @@ static int map(int v, int r0, int r1, int out) {
     return (v - r0) * (out - 1) / (r1 - r0);
 }
 
-touch_t touch_read(int *x, int *y) {
+static touch_t read_point(int *x, int *y) {
     int px, py;
     if (!touch_read_raw(&px, &py)) return TOUCH_NONE;
     if (have_cal) {
@@ -150,4 +150,6 @@ void touch_set_calibration(const float c[6]) {
     ESP_LOGI(TAG, "calibration: x=%.5f*px%+.5f*py%+.3f y=%.5f*px%+.5f*py%+.3f", (double)cal[0],
              (double)cal[1], (double)cal[2], (double)cal[3], (double)cal[4], (double)cal[5]);
 }
+
+const touch_driver_t touch_xpt2046 = {init, read_point};
 #endif /* TOUCH_DRIVER_XPT2046 */

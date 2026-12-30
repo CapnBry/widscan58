@@ -1,0 +1,11 @@
+{
+  "name": "NiceMCU C5 2.8IPS",
+  "lcd": {
+    "driver": "st7789", "sclk": 6, "mosi": 7, "miso": null, "cs": 5, "dc": 4,
+    "pclk_hz": 40000000, "rotation": 90, "bgr": false, "invert": true
+  },
+  "backlight": 25,
+  "button": 28,
+  "touch": { "driver": "cst816d", "sda": 24, "scl": 23, "address": 21 },
+  "audio": null
+}

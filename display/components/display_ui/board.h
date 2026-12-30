@@ -1,6 +1,8 @@
 /* The board this build is for: its panel, touch controller, pins and
  * features. One header per board (board_*.h), picked by a BOARD_* define
- * from platformio.ini. A board header defines:
+ * from platformio.ini. The C5 boards share board_c5.h, where the defines
+ * that differ between them are read from flash (hw.h): those are not for
+ * the preprocessor. A board header defines:
  *
  *   BOARD_NAME                   shown on the console at boot
  *   LCD_W, LCD_H                 the screen in landscape, px
@@ -10,12 +12,14 @@
  *   LCD_PCLK_HZ                  panel clock after setup (-D overrides)
  *   LCD_ROTATION                 (drivers that turn in software) 90 or 270
  *   LCD_PIN_*                    the driver's pins
- *   LCD_PANEL_BGR, LCD_PANEL_INVERT  (ST7789, optional, default 0 and 1)
+ *   LCD_PANEL_BGR, LCD_PANEL_INVERT  (ST7789)
  *   BL_GPIO, BL_PWM_HZ           backlight (LEDC PWM, high = on)
- *   BUTTON_GPIO                  (optional) push button, low = pressed:
+ *   BUTTON_GPIO                  (optional; -1: none) push button, low = pressed:
  *                                toggles the backlight to 1 % (button.c)
  *   TOUCH_DRIVER_<name>          which touch_<name>.c reads the touch panel
  *   TOUCH_PIN_*                  its pins
+ *   TOUCH_IS_XPT2046             (optional) with more than one driver: the
+ *                                board has the XPT2046
  *   TOUCH_CAL_AT_BOOT            (optional, default 0) 1: the touch's fixed
  *                                ranges don't fit this board: calibrate at
  *                                boot while none is stored (touch_cal.c)
@@ -34,7 +38,8 @@
  *                                widscan58 through the display
  *                                (passthru.c)
  *   AUDIO_GPIO                   (chips without a DAC) the callouts' PDM
- *                                output, into the speaker amplifier
+ *                                output, into the speaker amplifier (-1:
+ *                                none)
  *   AUDIO_TASK_PRIO              (optional, default 3) the callouts' task
  *                                priority
  * GPL-3.0-or-later. */
@@ -44,12 +49,10 @@
 #include "board_cyd.h"
 #elif defined(BOARD_CYDS3)
 #include "board_cyds3.h"
-#elif defined(BOARD_NICEC5)
-#include "board_nicec5.h"
-#elif defined(BOARD_NMCYDC5)
-#include "board_nmcydc5.h"
+#elif defined(BOARD_C5)
+#include "board_c5.h"
 #else
-#error "no board: build with -DBOARD_CYD, -DBOARD_CYDS3, -DBOARD_NICEC5 or -DBOARD_NMCYDC5 (platformio.ini)"
+#error "no board: build with -DBOARD_CYD, -DBOARD_CYDS3 or -DBOARD_C5 (platformio.ini)"
 #endif
 
 #ifndef CONSOLE_TASK_PRIO
@@ -62,6 +65,10 @@
 
 #ifndef TOUCH_CAL_AT_BOOT
 #define TOUCH_CAL_AT_BOOT 0
+#endif
+
+#ifndef TOUCH_IS_XPT2046
+#define TOUCH_IS_XPT2046 TOUCH_DRIVER_XPT2046
 #endif
 
 #if (LCD_ALIGN & (LCD_ALIGN - 1)) || LCD_W % LCD_ALIGN || LCD_H % LCD_ALIGN

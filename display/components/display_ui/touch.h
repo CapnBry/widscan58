@@ -1,5 +1,5 @@
-/* The touch panel: one driver per controller (touch_<name>.c, picked by
- * the board's TOUCH_DRIVER_<name>). GPL-3.0-or-later. */
+/* The touch panel: one driver per controller (touch_<name>.c, built by the
+ * board's TOUCH_DRIVER_<name>; touch.c picks it). GPL-3.0-or-later. */
 #pragma once
 #include <stdbool.h>
 
@@ -11,3 +11,9 @@ typedef enum {
 } touch_t;
 
 touch_t touch_read(int *x, int *y);
+
+typedef struct {
+    void (*init)(void);
+    touch_t (*read)(int *x, int *y);
+} touch_driver_t;
+extern const touch_driver_t touch_xpt2046, touch_cst816d, touch_st7123;

@@ -12,7 +12,6 @@
 #include "lcd.h"
 
 #if TOUCH_DRIVER_CST816D
-#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -25,9 +24,7 @@ static const char *TAG = "touch";
 static i2c_master_dev_handle_t dev;
 static bool ok, down;
 
-void touch_init(void) {
-    gpio_config_t g = {.pin_bit_mask = 1ULL << TOUCH_PIN_INT, .mode = GPIO_MODE_INPUT};
-    gpio_config(&g); /* not read: the controller's INT pulses per report */
+static void init(void) {
     i2c_master_bus_config_t bc = {
         .i2c_port = I2C_NUM_0,
         .sda_io_num = TOUCH_PIN_SDA,
@@ -54,7 +51,7 @@ void touch_init(void) {
         ESP_LOGE(TAG, "no touch controller at 0x%02x", TOUCH_I2C_ADDR);
 }
 
-touch_t touch_read(int *x, int *y) {
+static touch_t read_point(int *x, int *y) {
     if (!ok) return TOUCH_NONE;
     uint8_t r[6];
     const uint8_t reg = REG_TOUCH;
@@ -66,15 +63,15 @@ touch_t touch_read(int *x, int *y) {
     int px = (r[2] & 0x0F) << 8 | r[3]; /* portrait: 0..239 */
     int py = (r[4] & 0x0F) << 8 | r[5]; /* 0..319 */
     int sx, sy;
-#if LCD_ROTATION == 90
-    /* MADCTL MY|MV: display x runs down the portrait rows, display y up
-     * the portrait columns. */
-    sx = py;
-    sy = LCD_H - 1 - px;
-#else
-    sx = LCD_W - 1 - py;
-    sy = px;
-#endif
+    if (LCD_ROTATION == 90) {
+        /* MADCTL MY|MV: display x runs down the portrait rows, display y up
+         * the portrait columns. */
+        sx = py;
+        sy = LCD_H - 1 - px;
+    } else {
+        sx = LCD_W - 1 - py;
+        sy = px;
+    }
     sx = sx < 0 ? 0 : sx >= LCD_W ? LCD_W - 1 : sx;
     sy = sy < 0 ? 0 : sy >= LCD_H ? LCD_H - 1 : sy;
     if (!down) ESP_LOGI(TAG, "press: raw %d,%d -> %d,%d", px, py, sx, sy);
@@ -83,4 +80,6 @@ touch_t touch_read(int *x, int *y) {
     *y = sy;
     return TOUCH_OK;
 }
+
+const touch_driver_t touch_cst816d = {init, read_point};
 #endif /* TOUCH_DRIVER_CST816D */

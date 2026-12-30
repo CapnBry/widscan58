@@ -1,0 +1,11 @@
+{
+  "name": "NM-CYD-C5",
+  "lcd": {
+    "driver": "st7789", "sclk": 6, "mosi": 7, "miso": 2, "cs": 23, "dc": 24,
+    "pclk_hz": 40000000, "rotation": 90, "bgr": false, "invert": false
+  },
+  "backlight": 25,
+  "button": 28,
+  "touch": { "driver": "xpt2046", "cs": 1, "calibrate_at_boot": true },
+  "audio": 26
+}

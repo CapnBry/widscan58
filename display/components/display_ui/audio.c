@@ -151,6 +151,7 @@ void audio_init(void) {
     esp_err_t e = dac_continuous_new_channels(&cfg, &A.dac);
     if (e == ESP_OK) e = dac_continuous_enable(A.dac);
 #else
+    if (AUDIO_GPIO < 0) return; /* no speaker on this board */
     i2s_chan_config_t cc = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
     cc.dma_desc_num = DMA_DESC;
     cc.dma_frame_num = DMA_FRAMES;

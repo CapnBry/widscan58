@@ -31,6 +31,11 @@ describe("FLASH_PRESETS", () => {
     }
   });
 
+  it("has a preset for every display board", () => {
+    const boards = Object.keys(import.meta.glob("../../../display/boards/*.json")).map((f) => f.split("/").pop()!.replace(".json", ""));
+    expect(FLASH_PRESETS.flatMap((p) => p.display ?? []).sort()).toEqual(boards.sort());
+  });
+
   it("clears both configurations first and saves what it sets", () => {
     for (const p of FLASH_PRESETS.filter((x) => x.commands.length)) {
       expect(p.commands.slice(0, 2)).toEqual(["CONFIG RESET", "GPIO RESET"]);

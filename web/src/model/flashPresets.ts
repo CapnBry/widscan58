@@ -9,9 +9,9 @@ export interface FlashPreset {
   group: string;
   /** Erase the whole flash before writing the firmware (esptool's erase_flash). */
   eraseFlash?: boolean;
-  /** A display board: its env in display/platformio.ini, whose firmware is
-   *  written instead of the scanner's (published by DISPLAY_ENVS in
-   *  .github/workflows/pages.yml). It has no text commands on USB. */
+  /** A display board: its name in display/boards/. The displays' firmware
+   *  with this board's configuration is written instead of the scanner's
+   *  (tools/pages_firmware.py). It has no text commands on USB. */
   display?: string;
   /** Each must answer OK; empty: nothing is sent after flashing. */
   commands: string[];
@@ -35,6 +35,7 @@ export const FLASH_PRESETS: FlashPreset[] = [
     group: "Hardware",
     commands: [...CLEAR, "GPIO 26 HIGH", "GPIO 27 WS2812", "GPIO SAVE"],
   },
+  { name: "NiceMCU C5 2.8IPS (untested)", group: "Displays", display: "nicemcu", commands: [] },
   { name: "RockBase NM-CYD-C5", group: "Displays", display: "nmcyd", commands: [] },
 ];
 

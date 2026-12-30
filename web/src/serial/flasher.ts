@@ -20,9 +20,10 @@ export interface Manifest {
   version: string;
   date?: string | null;
   builds: Build[];
-  /** Display boards, by PlatformIO env (display/platformio.ini). Their chip
-   *  doesn't tell them from a scanner board: a preset picks them. */
-  displays?: (Build & { env: string })[];
+  /** Display boards, by name (display/boards/): the same firmware, each with
+   *  its board's configuration. Their chip doesn't tell them from a scanner
+   *  board: a preset picks them. */
+  displays?: (Build & { board: string })[];
 }
 
 export interface Build {
@@ -32,7 +33,7 @@ export interface Build {
 
 /** The build to write to a `chip`: the scanner's, or `display`'s. */
 export function findBuild(m: Manifest, chip: string, display?: string): Build | undefined {
-  const from: Build[] = display ? (m.displays ?? []).filter((d) => d.env === display) : m.builds;
+  const from: Build[] = display ? (m.displays ?? []).filter((d) => d.board === display) : m.builds;
   return from.find((b) => b.chipFamily === chip);
 }
 
@@ -122,7 +123,7 @@ export interface FlashEvents {
 export interface FlashOptions {
   /** Erase the whole flash first (esptool's erase_flash). */
   eraseFlash?: boolean;
-  /** Write this display board's firmware (its env) instead of the scanner's. */
+  /** Write this display board's firmware and configuration instead of the scanner's. */
   display?: string;
 }
 
@@ -130,7 +131,7 @@ export interface FlashOptions {
  *  already be in download mode (BOOT + RESET); otherwise it is reset into it
  *  over USB Serial/JTAG. Ends with a watchdog reset into the new firmware. */
 export async function flashFirmware(port: Port, manifest: Manifest, ev: FlashEvents, opts: FlashOptions = {}): Promise<void> {
-  if (opts.display && !manifest.displays?.some((d) => d.env === opts.display))
+  if (opts.display && !manifest.displays?.some((d) => d.board === opts.display))
     throw new Error("this page has no firmware for this display");
   const { ESPLoader, Transport } = await import("esptool-js").catch(offline);
   // esptool-js writes "Connecting..." and its dots without a newline.

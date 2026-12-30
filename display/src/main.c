@@ -95,6 +95,9 @@ void app_main(void) {
         hostlink_passthru_run(); /* does not return */
     }
     debug_init(); /* first: the console's clock (debug.c) */
+#if BOARD_C5
+    hw_load();
+#endif
     ESP_LOGI(TAG, "%s, %dx%d", BOARD_NAME, LCD_W, LCD_H);
     settings_load();
     rid_radio_init(); /* first: frees the controller's Classic memory; radios

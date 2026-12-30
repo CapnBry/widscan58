@@ -35,8 +35,10 @@ cd display
 pio run -e cyd -t upload            # the real thing (UART to a C5)
 pio run -e cyd-sim -t upload        # built-in simulated widscan58 (components/display_ui/hostlink_sim.c), no C5 needed
 pio run -e cyds3-sim -t upload      # ES3C35P with the simulator (cyds3: the UART, untested)
-pio run -e nicemcu -t upload        # NiceMCU C5 2.8IPS: scanner in the same image
-pio run -e nicemcu-sim -t upload    # ... with the built-in simulator
+pio run -e nmcyd -t upload          # NM-CYD-C5: scanner in the same image, and the board's configuration
+pio run -e nicemcu -t upload        # NiceMCU C5 2.8IPS: the same
+pio run -e c5display -t upload      # any C5 board that has its configuration: the image alone
+python3 tools/board_image_test.py   # tests of the C5 boards' configuration files
 tools/cydshot.py shot out.png       # screenshot over USB; also swipe l|r|u|d, tap X Y, drag X0 Y0 X1 Y1, bench, peek X Y, reopen, log [s], fakelaps, fakerid N
 tools/cydshot.py --port /dev/ttyACM0 shot out.png   # the same on the ES3C35P (its USB Serial/JTAG)
 pio test -e native                  # host tests (test/test_rid, test/test_button)
@@ -90,11 +92,27 @@ list (a missing source shows up as an undefined reference at link time).
   and `LCD_H`: monitor mode (`pano.c`, `WF_H` a fraction of `LCD_H`, tag
   sizes and fonts by `LCD_H`) fills the screen; the other screens still have
   the CYD's 320x240 geometry and sit at the top left of a larger screen.
-- **NiceMCU C5 2.8IPS** (`nicemcu`, `board_nicec5.h`): ESP32-C5HR8, 8 MB
+- **C5 board configuration:** the ESP32-C5 boards run one image
+  (`c5display`, `board_c5.h`). What differs between them (pins, panel
+  inversion, colour order, rotation and clock, touch controller, speaker) is
+  in `boards/<name>.json`, packed by `tools/board_image.py` into `board.bin`
+  (`hw_t`, `hw.h`: a magic, a CRC-32, the fields) for the 4 KB `board`
+  partition at 0x410000. `hw_load` (`hw.c`) reads it into `g_hw` before
+  anything drives a pin; without a valid one it logs an error every 5 s and
+  goes no further. `board_c5.h` maps the board defines to `g_hw`, so on the
+  C5 those are run-time values, no use in `#if`. Both touch drivers are
+  built, picked by `touch.c`. It is flashed with the firmware every time: by
+  `pio run -e nmcyd|nicemcu -t upload` (`custom_display_board`,
+  `tools/board_upload.py`) and by the web flasher
+  (`../tools/pages_firmware.py`). The NVS is never written by either, so the
+  user's settings and touch calibration stay. A new board with these drivers
+  needs a JSON file, an env and a web preset; a new layout of `hw_t` needs a
+  new magic and the same change in `board_image.py`.
+- **NiceMCU C5 2.8IPS** (`nicemcu`, `boards/nicemcu.json`): ESP32-C5HR8, 8 MB
   flash and 8 MB PSRAM, 2.8" 240x320 ST7789 on SPI (SCLK 6, MOSI 7, CS 5,
   DC 4, backlight 25; landscape MADCTL `MY|MV`, inversion on), CST816D
   capacitive touch on I2C (SDA 24, SCL 23, INT 1, address 0x15; no reset
-  line; `touch_cst816d.c`), native USB Serial/JTAG console. **It is a
+  line, INT not used; `touch_cst816d.c`), native USB Serial/JTAG console. **It is a
   complete widscan58:** the scanner (`components/scanner`, `../firmware/src`)
   runs in the same image (`WS_HOSTLINK=local`), so there is no link UART and no
   second C5. `hostlink_local.c` is the transport under the firmware's link
@@ -129,18 +147,15 @@ list (a missing source shows up as an undefined reference at link time).
   the NM-CYD-C5 at `SPEC 1 96` (a spectrum every hop), R1-R8
   (2026-12-17): ~24.5 rotations/s, each a complete full-band update with
   a pass after it (~22 ms, ~54 % of the core), against ~13.7 complete
-  updates/s at `SPEC 2` with the UI interleaved (../docs/claude-log.md). `BOARD_HAS_AUDIO`,
-  `_RID` and `_PASSTHRU` are 0 (the radio belongs to the scanner; the board
-  has a buzzer, not a DAC/amplifier). The display's `.bss` (66 KB) is
+  updates/s at `SPEC 2` with the UI interleaved (../docs/claude-log.md). `BOARD_HAS_RID`
+  and `_PASSTHRU` are 0 (the radio belongs to the scanner), and it has no
+  audio pin (a buzzer, not a DAC/amplifier). The display's `.bss` (66 KB) is
   `libdisplay_ui.a`, mapped to PSRAM by `display_extram.lf`; the lap
   screen's `.data` (5.6 KB) stays internal, where the Wi-Fi libraries' BSS
   moving to PSRAM (`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`) leaves
   room. The scanner's internal DRAM ends at the fixed 128 KB RF capture
-  bank (`sram_guard.ld` fails the link if it grows into it). `nicemcu-sim`
-  is the same board with the simulator instead of the scanner, and without
-  the scanner component: ~266 KB of internal heap free after boot against
-  ~11 KB with the scanner.
-- **NM-CYD-C5** (`nmcyd`, `board_nmcydc5.h`; RockBase): the CYD shape with
+  bank (`sram_guard.ld` fails the link if it grows into it).
+- **NM-CYD-C5** (`nmcyd`, `boards/nmcyd.json`; RockBase): the CYD shape with
   an ESP32-C5HR8, 16 MB flash (the shared 8 MB layout is used), 8 MB PSRAM,
   2.8" 240x320 ST7789 (SCLK 6, MOSI 7, MISO 2, CS 23, DC 24, backlight 25;
   landscape MADCTL `MY|MV`, inversion off, the vendor's rotation 3).
@@ -149,7 +164,7 @@ list (a missing source shows up as an undefined reference at link time).
   adds its device. The raw axes are inverted against the display, so the
   CYD's fixed ranges don't fit: with no calibration stored (first boot, or
   NVS erased) the UI task calibrates before its first frame
-  (`TOUCH_CAL_AT_BOOT`, `touch_cal_boot`), again until it works; the
+  (`calibrate_at_boot`, `touch_cal_boot`), again until it works; the
   console's `touchcal` runs it at any time (on the UI task, `debug_poll`).
   `touch_cal.c` shows an LVGL screen of its own ("Touch calibration" in the
   middle, the step, a crosshair 30 px inside each corner from `LCD_W`/
@@ -161,8 +176,7 @@ list (a missing source shows up as an undefined reference at link time).
   from their fit is refused (good sets: ~4 px; a double tap that got
   through: 150+). The affine goes to NVS (the `touch` namespace, `cal`;
   `touch_xpt2046.h`); `touch_read` uses it when present. It is a
-  complete widscan58 like the NiceMCU (`WS_HOSTLINK=local`, `nmcyd-sim` for
-  the simulator), with the lap callouts (I2S PDM on GPIO26, see "Lap
+  complete widscan58 like the NiceMCU (`WS_HOSTLINK=local`), with the lap callouts (I2S PDM on GPIO26, see "Lap
   callouts") and `BOARD_HAS_RID`/`_PASSTHRU` 0. LVGL's buffers are 14 rows:
   from there power meter mode sends each changed card in 2 flushes instead
   of 3; more rows only speed up full redraws (../docs/claude-log.md,
@@ -433,7 +447,7 @@ list (a missing source shows up as an undefined reference at link time).
   it, crackled the same. Untested: the analog side (the DAC's 8-bit steps
   at a low level, the amplifier), e.g. a steady tone from the DAC's cosine
   generator (no DMA).
-  **NM-CYD-C5** (no DAC): I2S0 in PDM DAC line mode (`AUDIO_GPIO` 26, no
+  **NM-CYD-C5** (no DAC): I2S0 in PDM DAC line mode (`audio` 26, no
   clock pin), the hardware's PCM-to-PDM converter at 16 kHz, 16-bit
   samples (8-bit clip − 128, × 256 × volume): the board's amplifier and
   speaker filter the 1-bit stream well enough. Heard 2026-12-17 (a test

@@ -211,3 +211,18 @@ Lap timer runs vary by ±2 ms or more. Without the scan's share of the core
 up to 2×60 rows: no gain over 14 in power meter mode, under 1 ms in the
 others. One buffer is slower than two of half its size. At 14 rows: 43.9 KB
 free, lowest since boot 16.0 KB (12 rows: 46.5 / 18.5).
+
+**One image for the C5 displays (2026-12-30).** The NM-CYD-C5 and the
+NiceMCU run the same firmware; pins and drivers come from a flash partition
+(display/CLAUDE.md, "C5 board configuration"). Against the `nmcyd` image
+before: app 1,597,456 → 1,617,328 B; static RAM left below the RF bank
+3,296 → 3,264 B. With the I2C driver's interrupt handler in IRAM (its
+default) it was 2,496 B: the handler is 742 B, so it is in flash
+(`CONFIG_I2C_MASTER_ISR_HANDLER_IN_IRAM` off). `g_hw` is in PSRAM with the
+rest of `libdisplay_ui.a`'s `.bss`. The NiceMCU's draw buffers go from 12 to
+14 rows (2.5 KB of internal heap). Run on the NM-CYD-C5 (flashed with
+PlatformIO over the previous image): configuration and stored touch
+calibration loaded, 33 updates/s in monitor mode and 44.1 KB of internal
+heap free (lowest 16.2), as before. Flashed from the web page too,
+including after Erase flash. Not run on a NiceMCU.
+The display's settings now load across versions that only add fields.

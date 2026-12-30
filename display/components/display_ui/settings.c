@@ -1,6 +1,7 @@
 /* GPL-3.0-or-later. */
 #include "settings.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "board.h"
@@ -9,8 +10,11 @@
 #include "nvs_flash.h"
 #include "rid_sched.h"
 
-/* The blob is a version byte, then settings_t. Any other version or size
- * is ignored: the defaults. */
+/* The blob is a version byte, then settings_t. New fields go at the end of
+ * settings_t: a shorter blob, from older firmware, leaves them at their
+ * defaults, and a longer one, from newer firmware, loses its last ones.
+ * Change VERSION only when that does not do; a newer one is ignored.
+ * (0 is 1 without rotate.) */
 #define VERSION 1
 settings_t g_set;
 
@@ -40,10 +44,10 @@ void settings_load(void) {
     defaults();
     nvs_handle_t h;
     if (nvs_open("display", NVS_READONLY, &h) != ESP_OK) return;
-    uint8_t blob[1 + sizeof(settings_t)];
-    size_t n = sizeof(blob);
-    if (nvs_get_blob(h, "set", blob, &n) == ESP_OK && n == sizeof(blob) && blob[0] == VERSION) {
-        memcpy(&g_set, blob + 1, sizeof(g_set));
+    size_t n = 0;
+    uint8_t *blob = nvs_get_blob(h, "set", NULL, &n) == ESP_OK && n > 1 ? malloc(n) : NULL;
+    if (blob && nvs_get_blob(h, "set", blob, &n) == ESP_OK && blob[0] <= VERSION) {
+        memcpy(&g_set, blob + 1, n - 1 < sizeof(g_set) ? n - 1 : sizeof(g_set));
         if (g_set.volume > 100) g_set.volume = 100;
         if (g_set.backlight < BACKLIGHT_MIN || g_set.backlight > 100) g_set.backlight = 100;
         g_set.rid_on = BOARD_HAS_RID && g_set.rid_on != 0; /* no receiver: never on */
@@ -59,6 +63,7 @@ void settings_load(void) {
         g_set.nch = plan_normalize(g_set.ch, g_set.nch);
         if (!g_set.nch) defaults();
     }
+    free(blob);
     nvs_close(h);
 }
 

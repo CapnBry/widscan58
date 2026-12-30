@@ -47,9 +47,10 @@ env:
   # PlatformIO envs to publish. The S3 is held back until its USB flashing is
   # reliable; to add it, list it here and enable it in flasher.ts.
   FW_ENVS: esp32c5 # esp32s3
-  # Envs of display/ to publish, each a "Displays" preset in the flash dialog
+  # Envs of display/ to publish. c5display is one firmware for every board in
+  # display/boards/, each a "Displays" preset in the flash dialog
   # (web/src/model/flashPresets.ts, tools/pages_firmware.py).
-  DISPLAY_ENVS: nmcyd
+  DISPLAY_ENVS: c5display
 
 jobs:
   # What to build and what to reuse. Outputs: build, the matrix of sites to

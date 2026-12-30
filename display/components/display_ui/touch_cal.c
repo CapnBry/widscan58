@@ -231,7 +231,11 @@ static bool run(bool retry) {
     return true;
 }
 
-bool touch_cal_run(void) { return run(false); }
+bool touch_cal_run(void) {
+    if (TOUCH_IS_XPT2046) return run(false);
+    ESP_LOGI(TAG, "not for this touch controller");
+    return false;
+}
 
 bool touch_cal_boot(void) {
     if (!TOUCH_CAL_AT_BOOT || touch_has_calibration()) return false;

@@ -34,7 +34,7 @@ static i2c_master_dev_handle_t dev;
 static bool ok, down;
 static int slots = 5;
 
-void touch_init(void) {
+static void init(void) {
     gpio_config_t g = {.pin_bit_mask = 1ULL << TOUCH_PIN_RST, .mode = GPIO_MODE_OUTPUT};
     gpio_config(&g);
     gpio_set_level(TOUCH_PIN_RST, 0);
@@ -68,7 +68,7 @@ void touch_init(void) {
         ESP_LOGE(TAG, "no touch controller at 0x%02x", TOUCH_I2C_ADDR);
 }
 
-touch_t touch_read(int *x, int *y) {
+static touch_t read_point(int *x, int *y) {
     if (!ok) return TOUCH_NONE;
     static const uint8_t reg[2] = {REG_TABLE >> 8, REG_TABLE & 0xFF};
     uint8_t r[REPORT_OFF + MAX_SLOTS * STRIDE];
@@ -95,4 +95,6 @@ touch_t touch_read(int *x, int *y) {
     *y = sy;
     return TOUCH_OK;
 }
+
+const touch_driver_t touch_st7123 = {init, read_point};
 #endif /* TOUCH_DRIVER_ST7123 */

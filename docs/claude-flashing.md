@@ -72,5 +72,6 @@ other tools.
 The web UI flashes the firmware it was deployed with; see "Flash device" in
 [claude-webui.md](claude-webui.md). CI stages the binaries with
 `tools/pages_firmware.py`; the scanner for `esp32c5` (`FW_ENVS` in
-`.github/workflows/`) and the NM-CYD-C5 display, `nmcyd` (`DISPLAY_ENVS`),
-are published.
+`.github/workflows/`) and the ESP32-C5 displays' one image, `c5display` (`DISPLAY_ENVS`), are
+published. Each display board's `board.bin` goes with it
+([../display/CLAUDE.md](../display/CLAUDE.md), "C5 board configuration").

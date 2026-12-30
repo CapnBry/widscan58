@@ -1,6 +1,9 @@
-# Widscan58 display on the NiceMCU C5 2.8IPS: 8 MB flash, one 4 MB app
-# (the scanner and LVGL), no OTA. GPL-3.0-or-later.
+# Widscan58 display on the ESP32-C5 boards: 8 MB flash, one 4 MB app (the
+# scanner and LVGL), no OTA. board: the board's pins and drivers
+# (components/display_ui/hw.h), flashed with the app.
+# GPL-3.0-or-later.
 # Name,   Type, SubType, Offset,  Size
 nvs,      data, nvs,     0x9000,  0x6000
 phy_init, data, phy,     0xf000,  0x1000
 factory,  app,  factory, 0x10000, 0x400000
+board,    data, 0x40,    0x410000, 0x1000

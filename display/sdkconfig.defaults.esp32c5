@@ -1,6 +1,6 @@
 # Widscan58 display on the ESP32-C5 boards (NiceMCU C5 2.8IPS, RockBase
 # NM-CYD-C5): 8 MB PSRAM, ST7789 240x320. The scanner runs in this
-# image (WS_HOSTLINK=local; the -sim envs have the simulator instead) and
+# image (WS_HOSTLINK=local) and
 # the touchscreen is its main output.
 # Flash size comes from board_build.flash_size (8 MB / 16 MB).
 # GPL-3.0-or-later.
@@ -44,6 +44,9 @@ CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y
 # CONFIG_SPI_SLAVE_ISR_IN_IRAM is not set
 # CONFIG_PARLIO_TX_ISR_HANDLER_IN_IRAM is not set
 # CONFIG_PARLIO_RX_ISR_HANDLER_IN_IRAM is not set
+
+# The CST816D touch's I2C interrupt handler stays in flash (742 B).
+# CONFIG_I2C_MASTER_ISR_HANDLER_IN_IRAM is not set
 
 # LVGL's drawing code in IRAM would crowd the scanner's hot IRAM.
 # CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM is not set

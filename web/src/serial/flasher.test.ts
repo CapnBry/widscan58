@@ -37,7 +37,7 @@ const events = (log: string[]): FlashEvents => ({ stage: (t) => log.push(t), pro
 
 describe("findBuild", () => {
   const scanner = { chipFamily: "ESP32-C5", parts: [] };
-  const display = { env: "nmcyd", chipFamily: "ESP32-C5", parts: [] };
+  const display = { board: "nmcyd", chipFamily: "ESP32-C5", parts: [] };
   const m: Manifest = { name: "Widscan58", version: "1", builds: [scanner], displays: [display] };
 
   it("takes the display's build only when asked for", () => {

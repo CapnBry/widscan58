@@ -281,7 +281,7 @@ const flash = await page.evaluate(async () => {
 });
 check(
   "flash presets",
-  flash.groups.join() === "Basic:2,Hardware:4,Displays:1" && flash.warnings[0] === "" && flash.warnings.slice(1).every((w) => w),
+  flash.groups.join() === "Basic:2,Hardware:4,Displays:2" && flash.warnings[0] === "" && flash.warnings.slice(1).every((w) => w),
   JSON.stringify(flash.groups),
 );
 s = await snap();

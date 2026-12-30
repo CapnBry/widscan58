@@ -1,7 +1,7 @@
 /* LCD_DRIVER_ST7789: the NiceMCU C5 2.8IPS panel (ST7789P3, 240x320 IPS)
  * on esp_lcd's SPI panel IO, set up as Adafruit_ST7789 does (the vendor
- * demo's library) and turned to landscape with MADCTL MY|MV (rotation 1:
- * the panel's short edge with the USB-C ports on the right). Each board
+ * demo's library) and turned to landscape with MADCTL (LCD_ROTATION 90:
+ * MY|MV, the panel's short edge with the USB-C ports on the right). Each board
  * picks its inversion and colour order (LCD_PANEL_INVERT/BGR): the
  * NiceMCU has INVON on, the NM-CYD-C5 inversion off; both RGB.
  * GPL-3.0-or-later.
@@ -28,31 +28,14 @@
 
 #define PIN_SCLK LCD_PIN_SCLK
 #define PIN_MOSI LCD_PIN_MOSI
-#ifdef LCD_PIN_MISO
 #define PIN_MISO LCD_PIN_MISO
-#else
-#define PIN_MISO -1
-#endif
 #define PIN_CS LCD_PIN_CS
 #define PIN_DC LCD_PIN_DC
 #define HOST SPI2_HOST
 
 /* Adafruit's generic ST7789 init then setRotation(1), for a 240x320
- * panel with no offsets. INVON is part of the vendor's init (Adafruit's
- * generic_st7789 table). */
-#ifndef LCD_PANEL_BGR
-#define LCD_PANEL_BGR 0
-#endif
-#ifndef LCD_PANEL_INVERT
-#define LCD_PANEL_INVERT 1
-#endif
-#if LCD_ROTATION == 90
-#define MADCTL_LANDSCAPE (0xA0 | (LCD_PANEL_BGR ? 0x08 : 0)) /* MY | MV */
-#elif LCD_ROTATION == 270
-#define MADCTL_LANDSCAPE (0x60 | (LCD_PANEL_BGR ? 0x08 : 0)) /* MX | MV */
-#else
-#error "LCD_ROTATION must be 90 or 270 on this panel (hardware landscape)"
-#endif
+ * panel with no offsets. MADCTL: MY | MV, or MX | MV turned the other way. */
+#define MADCTL_LANDSCAPE ((LCD_ROTATION == 90 ? 0xA0 : 0x60) | (LCD_PANEL_BGR ? 0x08 : 0))
 
 static const char *TAG = "lcd";
 static esp_lcd_panel_io_handle_t io;
@@ -96,7 +79,7 @@ static void panel_init(void) {
     vTaskDelay(pdMS_TO_TICKS(10));
     CMD(0x3A, 0x55);    /* COLMOD: 16-bit */
     vTaskDelay(pdMS_TO_TICKS(10));
-    CMD(0x36, MADCTL_LANDSCAPE);
+    cmd(0x36, (const uint8_t[]){MADCTL_LANDSCAPE}, 1);
     CMD(0x2A, 0x00, 0x00, 0x00, 0xEF); /* CASET 0..239 */
     CMD(0x2B, 0x00, 0x00, 0x01, 0x3F); /* RASET 0..319 */
     if (LCD_PANEL_INVERT) {

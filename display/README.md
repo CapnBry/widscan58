@@ -126,7 +126,6 @@ cd display
 pio run -e cyd -t upload        # ESP32-2432S028R, for a widscan58 on its UART
 pio run -e cyd-sim -t upload    # with a built-in simulated widscan58, no C5 needed
 pio run -e nmcyd -t upload      # NM-CYD-C5 (scanner and display on the same C5)
-pio run -e nmcyd-sim -t upload  # with the simulator, no radio
 ```
 
 The lap callouts are `voice/voice.bin`, made with `tools/gen_voice.py`

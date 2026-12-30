@@ -2,36 +2,49 @@
 """Stage PlatformIO firmware builds for the web flasher. GPL-3.0-or-later.
 
 Copies each env's bootloader, partition table and app into <out>/<env>/ (the
-scanner's from firmware/, the display boards' from display/) and writes
+scanner's from firmware/, the displays' from display/) and writes
 <out>/manifest.json in ESP Web Tools' manifest format, plus a sha256 per part
 that the web UI checks before flashing, and the commit time (the one the
 firmware's INFO reports) as "date". Display boards go under "displays", each
-with its env: they share their chip with the scanner boards, so the user picks
-them in the flash dialog. Offsets come from the IDF build's flasher_args.json
+with its name in display/boards/: they share their chip with the scanner
+boards, so the user picks them in the flash dialog. They all have the same
+firmware (c5display), plus their own <out>/<board>/board.bin
+(display/tools/board_image.py). Offsets come from the IDF build's flasher_args.json
 (the bootloader is at 0x2000 on the C5, 0x0 on the S3; the scanner's app at
 0x20000, in ota_0; the displays have a single app and no otadata).
 
     tools/pages_firmware.py --version "$(git describe --tags --always --dirty)" \\
-        web/dist/firmware esp32c5 [esp32s3] [nmcyd]
+        web/dist/firmware esp32c5 [esp32s3] [c5display]
 
 For `npm run dev`, stage into web/public/firmware instead.
 """
 import argparse
 import hashlib
 import json
-import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "display" / "tools"))
+import board_image  # noqa: E402
+
 # esptool-js reports these names (ROM CHIP_NAME); the web UI matches on them.
-CHIP_FAMILY = {"esp32c5": "ESP32-C5", "esp32s3": "ESP32-S3", "nmcyd": "ESP32-C5"}
-# Built in display/; the web UI's display presets name these envs.
-DISPLAYS = {"nmcyd"}
+CHIP_FAMILY = {"esp32c5": "ESP32-C5", "esp32s3": "ESP32-S3", "c5display": "ESP32-C5"}
+# Built in display/, for every board in display/boards/ (the web UI's display
+# presets name those).
+DISPLAYS = {"c5display"}
 # flasher_args.json section -> file name in the PlatformIO build directory.
 # otadata resets the boot slot to ota_0, where the app goes.
 PARTS = {"bootloader": "bootloader.bin", "partition-table": "partitions.bin",
          "otadata": "ota_data_initial.bin", "app": "firmware.bin"}
+
+
+def stage(out: Path, path: str, data: bytes, offset: int) -> dict:
+    """Write one part to <out>/<path>; its manifest entry."""
+    (out / path).parent.mkdir(exist_ok=True)
+    (out / path).write_bytes(data)
+    return {"path": path, "offset": offset, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
 def main() -> None:
@@ -51,22 +64,16 @@ def main() -> None:
         display = env in DISPLAYS
         build = ROOT / ("display" if display else "firmware") / ".pio" / "build" / env
         args = json.loads((build / "flasher_args.json").read_text())
-        (a.out / env).mkdir(exist_ok=True)
         parts = []
         for section, name in PARTS.items():
             if display and section == "otadata":
                 continue
-            data = (build / name).read_bytes()
-            shutil.copyfile(build / name, a.out / env / name)
-            parts.append({
-                "path": f"{env}/{name}",
-                "offset": int(args[section]["offset"], 16),
-                "size": len(data),
-                "sha256": hashlib.sha256(data).hexdigest(),
-            })
+            parts.append(stage(a.out, f"{env}/{name}", (build / name).read_bytes(), int(args[section]["offset"], 16)))
         entry = {"chipFamily": CHIP_FAMILY[env], "parts": parts}
         if display:
-            displays.append({"env": env, **entry})
+            for board in board_image.boards():
+                config = stage(a.out, f"{board}/board.bin", board_image.image(board), board_image.partition_offset())
+                displays.append({"board": board, **entry, "parts": [*parts, config]})
         else:
             builds.append(entry)
         print(f"{env}: " + ", ".join(f"{p['path']} @ {p['offset']:#x}" for p in parts))

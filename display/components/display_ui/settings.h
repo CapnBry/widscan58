@@ -10,6 +10,8 @@ enum { MODE_MONITOR, MODE_LAP, MODE_POWER, MODE_COUNT };
 enum { SCREEN_RID = MODE_COUNT, SCREEN_GLOBAL, SCREEN_COUNT };
 #define SCREEN_OF_MODE 0xFF /* g_set.screen: the mode's own screen */
 
+/* Saved as it is: add fields at the end only, all of them bytes, so that no
+ * padding hides a missing one (settings.c). */
 typedef struct {
     uint8_t mode;  /* MODE_* shown at boot */
     uint8_t gain;  /* monitor mode's manual gain */
@@ -26,6 +28,7 @@ typedef struct {
     uint8_t screen;      /* shown at boot: SCREEN_RID, SCREEN_GLOBAL or SCREEN_OF_MODE */
     uint8_t rotate;      /* 1: the display turned 180 degrees */
 } settings_t;
+_Static_assert(_Alignof(settings_t) == 1, "settings_t: bytes only");
 
 #define BACKLIGHT_MIN 5
 

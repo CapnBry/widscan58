@@ -16,7 +16,7 @@
 #
 # Tags start no run: the environment can't limit a tag rule to tags on main,
 # and a tag's run would use the workflow at the tagged commit. Push a release
-# tag with main (git push --follow-tags origin main), or run the workflow by
+# tag with main (git push --atomic origin main <tag>), or run the workflow by
 # hand after pushing it alone.
 #
 # One-time setup: Settings > Pages > Build and deployment > Source: GitHub

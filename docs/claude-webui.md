@@ -18,7 +18,7 @@ is kept 90 days as an artifact named after its commit and the workflow's hash,
 and a run builds only the half without one (a push to dev builds dev, a push
 to main with a new tag the release; a push to main without one deploys
 nothing). Tags start no run: push a release tag with main (`git push
---follow-tags origin main`), or run the workflow by hand after pushing it
+--atomic origin main <tag>`), or run the workflow by hand after pushing it
 alone. Running the workflow by hand deploys anyway, with "rebuild" building
 both. Pull requests only build.
 
